@@ -1,0 +1,141 @@
+import { describe, it, expect } from 'vitest';
+import { VehicleSimulation } from './VehicleSimulation';
+import { ENGINES } from '../data/engines';
+
+const IDLE_INPUT = {
+  keyThrottle: false,
+  keyBrake: false,
+  keyClutch: false,
+  mouseThrottleActive: false,
+  mouseBrakeActive: false,
+  mouseClutchActive: false,
+};
+
+function stepSeconds(
+  sim: VehicleSimulation,
+  seconds: number,
+  input = IDLE_INPUT,
+  dt = 1 / 60
+) {
+  const steps = Math.round(seconds / dt);
+  let lastResult = sim.step(dt, 0, input);
+  let barkCount = lastResult.events.startupBark !== undefined ? 1 : 0;
+  let stalled = Boolean(lastResult.events.stalled);
+
+  for (let i = 1; i < steps; i++) {
+    lastResult = sim.step(dt, i * dt * 1000, input);
+    if (lastResult.events.startupBark !== undefined) barkCount++;
+    if (lastResult.events.stalled) stalled = true;
+  }
+  return { lastResult, barkCount, stalled };
+}
+
+describe('VehicleSimulation', () => {
+  it('runs 3-stage cold-start sequence (CRANKING -> startupBark -> COLD START -> RUNNING)', () => {
+    const sim = new VehicleSimulation();
+    expect(sim.getIgnitionStage()).toBe('OFF');
+
+    sim.startEngine();
+    expect(sim.getIgnitionStage()).toBe('CRANKING');
+
+    const afterCrank = stepSeconds(sim, 0.8);
+    expect(afterCrank.barkCount).toBe(1);
+    expect(afterCrank.lastResult.telemetry.ignitionStage).toBe('COLD START');
+
+    const afterWarmup = stepSeconds(sim, 7.2);
+    expect(afterWarmup.lastResult.telemetry.ignitionStage).toBe('RUNNING');
+  });
+
+  it('holds 2-step Launch Control in 1st gear and accelerates when brake is released', () => {
+    const sim = new VehicleSimulation();
+    sim.switchEngine('Inline-3'); // turbo engine
+    sim.driveMode = 'sport';
+    sim.startEngine();
+    stepSeconds(sim, 0.85);
+
+    sim.shiftTo('1');
+    const launchRes = stepSeconds(sim, 1.2, {
+      ...IDLE_INPUT,
+      keyThrottle: true,
+      keyBrake: true,
+    });
+    expect(launchRes.lastResult.telemetry.isLaunchControl).toBe(true);
+    expect(launchRes.lastResult.telemetry.boostBar).toBeGreaterThan(0.5);
+
+    const launchRpm = ENGINES['Inline-3'].redline * 0.45;
+    expect(launchRes.lastResult.telemetry.rpm).toBeGreaterThan(launchRpm - 400);
+    expect(launchRes.lastResult.telemetry.rpm).toBeLessThan(launchRpm + 300);
+
+    const accelRes = stepSeconds(sim, 2.0, {
+      ...IDLE_INPUT,
+      keyThrottle: true,
+      keyBrake: false,
+    });
+    expect(accelRes.lastResult.telemetry.speedKmh).toBeGreaterThan(50);
+  });
+
+  it('automatically shifts from N to 1 and upshifts under WOT, then downshifts under braking', () => {
+    const sim = new VehicleSimulation();
+    sim.driveMode = 'race';
+    sim.startEngine();
+    stepSeconds(sim, 0.85);
+
+    const wot = stepSeconds(sim, 4.5, { ...IDLE_INPUT, keyThrottle: true });
+    expect(Number(wot.lastResult.telemetry.gear)).toBeGreaterThanOrEqual(2);
+    expect(wot.lastResult.telemetry.speedKmh).toBeGreaterThan(80);
+
+    const peakGear = Number(wot.lastResult.telemetry.gear);
+    const braking = stepSeconds(sim, 4.5, { ...IDLE_INPUT, keyBrake: true });
+    expect(Number(braking.lastResult.telemetry.gear)).toBeLessThan(peakGear);
+  });
+
+  it('clamps out-of-range gear and resets speed when switching engines', () => {
+    const sim = new VehicleSimulation();
+    sim.switchEngine('W-Engine'); // 7 gears
+    sim.shiftTo('7');
+    expect(sim.gear).toBe('7');
+
+    const t = sim.switchEngine('V8-Supercharged'); // 6 gears
+    expect(t.gear).toBe('6');
+    expect(t.speedKmh).toBe(0);
+  });
+
+  it('stalls when clutch is dumped at low RPM in high gear', () => {
+    const sim = new VehicleSimulation();
+    sim.autoTransmission = false;
+    sim.autoClutch = false;
+    sim.startEngine();
+    stepSeconds(sim, 0.85);
+
+    sim.shiftTo('6');
+    const res = stepSeconds(sim, 1.0, IDLE_INPUT);
+    expect(res.stalled).toBe(true);
+    expect(sim.isStarted).toBe(false);
+  });
+
+  it('builds supercharger boost under throttle and drops off throttle for V8-Supercharged', () => {
+    const sim = new VehicleSimulation();
+    sim.switchEngine('V8-Supercharged');
+    sim.startEngine();
+    stepSeconds(sim, 0.85);
+
+    const onThrottle = stepSeconds(sim, 1.0, { ...IDLE_INPUT, keyThrottle: true });
+    expect(onThrottle.lastResult.telemetry.boostBar).toBeGreaterThan(0.3);
+
+    const offThrottle = stepSeconds(sim, 0.8, IDLE_INPUT);
+    expect(offThrottle.lastResult.telemetry.boostBar).toBeLessThan(0.1);
+  });
+
+  it('clears mid-crank and mid-shift timers when switching engines', () => {
+    const sim = new VehicleSimulation();
+    sim.autoTransmission = false;
+    sim.startEngine();
+    expect(sim.getIgnitionStage()).toBe('CRANKING');
+
+    sim.shiftTo('1'); // starts shiftTimer
+    const t = sim.switchEngine('V10');
+    expect(t.ignitionStage).toBe('RUNNING');
+    expect(t.rpm).toBe(ENGINES['V10'].idle);
+    expect(sim.shiftTo('2')?.gear).toBe('2');
+  });
+});

@@ -1,0 +1,827 @@
+import { ENGINES } from '../data/engines';
+import type { EngineAudioUpdate } from './AudioEngine';
+import { calculateEngineTorque } from '../utils/engineUtils';
+import {
+  DRIVE_MODES,
+  DriveMode,
+  getShiftThresholds,
+  computeClosedLoopBlipThrottle,
+  mapThrottleResponse,
+} from '../utils/transmission';
+
+export type IgnitionStage = 'OFF' | 'CRANKING' | 'COLD START' | 'RUNNING';
+
+export interface SimInput {
+  keyThrottle: boolean;
+  keyBrake: boolean;
+  keyClutch: boolean;
+  gamepadThrottle?: number;
+  gamepadBrake?: number;
+  mouseThrottleActive: boolean;
+  mouseBrakeActive: boolean;
+  mouseClutchActive: boolean;
+}
+
+export interface SimTelemetry {
+  rpm: number;
+  speedKmh: number;
+  throttle: number;
+  brake: number;
+  clutch: number;
+  boostBar: number;
+  isFuelCut: boolean;
+  time0to100: number | null;
+  time0to200: number | null;
+  gForce: number;
+  exhaustTempC: number;
+  isLaunchControl: boolean;
+  isWheelspin: boolean;
+  ignitionStage: IgnitionStage;
+  gear: string;
+  isStarted: boolean;
+}
+
+export interface SimHapticPulse {
+  duration: number;
+  weak: number;
+  strong: number;
+}
+
+export interface SimEvents {
+  startupBark?: number;
+  upshiftBrap?: number;
+  shiftClunk?: number;
+  stalled?: boolean;
+  gearChanged?: string;
+  hapticPulses: SimHapticPulse[];
+}
+
+export interface SimStepResult {
+  telemetry: SimTelemetry;
+  audio: EngineAudioUpdate;
+  events: SimEvents;
+  hapticsActiveRpmRatio?: number;
+  finalThrottleInput: number;
+}
+
+export function getEngineGears(engineId: string): string[] {
+  return ['N', ...Object.keys(ENGINES[engineId].gears)];
+}
+
+export class VehicleSimulation {
+  engineId = 'V8-CrossPlane';
+  gear = 'N';
+  isStarted = false;
+  autoClutch = true;
+  autoTransmission = true;
+  tcsEnabled = true;
+  driveMode: DriveMode = 'sport';
+
+  private rpm = 0;
+  private displayRpm = 0;
+  private throttle = 0;
+  private brake = 0;
+  private clutch = 0;
+
+  private starterTimer = 0;
+  private startupFlareTimer = 0;
+  private coldStartTimer = 0;
+  private wasLocked = false;
+
+  private isShifting = false;
+  private shiftTimer = 0;
+  private shiftDirection = 0;
+  private virtualSpeed = 0;
+  private torqueTransferred = 0;
+
+  private revLimiterCooldown = 0;
+  private stallTimer = 0;
+  private autoShiftCooldown = 0;
+  private boost = 0;
+  private isFuelCut = false;
+  private ignitionCutTimer = 0;
+  private limiterCycle = 0;
+  private launchCycle = 0;
+  private exhaustTempC = 28;
+  private tireSlip = 0;
+  private prevSpeed = 0;
+  private gForce = 0;
+  private runActive = false;
+  private runTime = 0;
+  private time0to100: number | null = null;
+  private time0to200: number | null = null;
+  private isLaunchControl = false;
+
+  startEngine(): void {
+    this.starterTimer = 0.75;
+    this.startupFlareTimer = 0;
+    this.coldStartTimer = 0;
+    this.rpm = 280;
+    this.displayRpm = 280;
+    this.isStarted = true;
+    this.stallTimer = 0;
+  }
+
+  stopEngine(): void {
+    this.starterTimer = 0;
+    this.startupFlareTimer = 0;
+    this.coldStartTimer = 0;
+    this.isStarted = false;
+  }
+
+  switchEngine(newEngineId: string): SimTelemetry {
+    this.engineId = newEngineId;
+    const cfg = ENGINES[newEngineId];
+
+    this.virtualSpeed = 0;
+    this.prevSpeed = 0;
+    this.torqueTransferred = 0;
+    this.boost = 0;
+    this.tireSlip = 0;
+    this.runActive = false;
+    this.runTime = 0;
+    this.time0to100 = null;
+    this.time0to200 = null;
+    this.gForce = 0;
+    this.isLaunchControl = false;
+    this.isFuelCut = false;
+    this.exhaustTempC = this.isStarted ? 310 : 28;
+    this.starterTimer = 0;
+    this.startupFlareTimer = 0;
+    this.coldStartTimer = 0;
+    this.isShifting = false;
+    this.shiftTimer = 0;
+    this.shiftDirection = 0;
+    this.ignitionCutTimer = 0;
+    this.autoShiftCooldown = 0;
+    this.stallTimer = 0;
+    this.wasLocked = false;
+
+    const validGears = getEngineGears(newEngineId);
+    if (!validGears.includes(this.gear)) {
+      this.gear = validGears[validGears.length - 1];
+    }
+
+    if (this.isStarted) {
+      this.rpm = cfg.idle;
+      this.displayRpm = cfg.idle;
+    } else {
+      this.rpm = 0;
+      this.displayRpm = 0;
+    }
+
+    return this.getTelemetry();
+  }
+
+  private triggerShiftStateMachine(
+    nextIdx: number,
+    direction: number
+  ): { gear: string; upshiftBrap?: number; haptic: SimHapticPulse } {
+    const profile = DRIVE_MODES[this.driveMode];
+    const engine = ENGINES[this.engineId];
+
+    this.shiftDirection = direction;
+    this.isShifting = true;
+    this.shiftTimer =
+      direction > 0 ? profile.upshiftDurationSec : profile.downshiftDurationSec;
+
+    let upshiftBrap: number | undefined;
+    if (
+      direction > 0 &&
+      this.gear !== 'N' &&
+      this.isStarted &&
+      this.throttle >= profile.upshiftBrapMinThrottle &&
+      this.rpm > engine.redline * 0.45
+    ) {
+      this.ignitionCutTimer = profile.ignitionCutSec;
+      upshiftBrap = 0.6 + this.throttle * 0.5;
+    }
+
+    const nextGear = getEngineGears(this.engineId)[nextIdx];
+    this.gear = nextGear;
+
+    return {
+      gear: nextGear,
+      upshiftBrap,
+      haptic: { duration: 50, weak: 0.6, strong: 0.1 },
+    };
+  }
+
+  shift(direction: number): { gear: string; upshiftBrap?: number; haptic: SimHapticPulse } | null {
+    if (this.isShifting) return null;
+    const gears = getEngineGears(this.engineId);
+    const currentIdx = gears.indexOf(this.gear);
+    const nextIdx = Math.max(0, Math.min(gears.length - 1, currentIdx + direction));
+    if (currentIdx === nextIdx) return null;
+    return this.triggerShiftStateMachine(nextIdx, direction);
+  }
+
+  shiftTo(targetGear: string): { gear: string; upshiftBrap?: number; haptic: SimHapticPulse } | null {
+    if (this.isShifting) return null;
+    const gears = getEngineGears(this.engineId);
+    const currentIdx = gears.indexOf(this.gear);
+    const nextIdx = gears.indexOf(targetGear);
+    if (nextIdx < 0 || currentIdx === nextIdx) return null;
+    return this.triggerShiftStateMachine(nextIdx, nextIdx > currentIdx ? 1 : -1);
+  }
+
+  setManualThrottle(val: number): void {
+    this.throttle = Math.max(0, Math.min(1, val));
+  }
+
+  setManualBrake(val: number): void {
+    this.brake = Math.max(0, Math.min(1, val));
+  }
+
+  setManualClutch(val: number): void {
+    this.clutch = Math.max(0, Math.min(1, val));
+  }
+
+  getIgnitionStage(): IgnitionStage {
+    if (!this.isStarted) return 'OFF';
+    if (this.starterTimer > 0) return 'CRANKING';
+    if (this.coldStartTimer > 0.3) return 'COLD START';
+    return 'RUNNING';
+  }
+
+  getTelemetry(): SimTelemetry {
+    return {
+      rpm: this.displayRpm,
+      speedKmh: this.virtualSpeed * 3.6,
+      throttle: this.throttle,
+      brake: this.brake,
+      clutch: this.clutch,
+      boostBar: this.boost * 1.65,
+      isFuelCut: this.isFuelCut,
+      time0to100: this.time0to100,
+      time0to200: this.time0to200,
+      gForce: this.gForce,
+      exhaustTempC: this.exhaustTempC,
+      isLaunchControl: this.isLaunchControl,
+      isWheelspin: this.tireSlip > 0.08,
+      ignitionStage: this.getIgnitionStage(),
+      gear: this.gear,
+      isStarted: this.isStarted,
+    };
+  }
+
+  step(rawDt: number, nowMs: number, input: SimInput): SimStepResult {
+    const dt = Math.min(Math.max(rawDt, 0.0001), 0.1);
+    const events: SimEvents = { hapticPulses: [] };
+    const activeProfile = DRIVE_MODES[this.driveMode];
+    const deadzone = 0.05;
+
+    // Input ramping
+    if (input.keyThrottle) {
+      this.throttle = Math.min(1, this.throttle + dt * activeProfile.throttleRiseRate);
+    } else if (input.gamepadThrottle !== undefined && input.gamepadThrottle > deadzone) {
+      this.throttle = input.gamepadThrottle;
+    } else if (!input.mouseThrottleActive) {
+      const decayRate = this.isShifting ? 0.45 : activeProfile.throttleDecayRate;
+      this.throttle = Math.max(0, this.throttle - dt * decayRate);
+    }
+
+    if (input.keyBrake) {
+      this.brake = Math.min(1, this.brake + dt * 4.5);
+    } else if (input.gamepadBrake !== undefined && input.gamepadBrake > deadzone) {
+      this.brake = input.gamepadBrake;
+    } else if (!input.mouseBrakeActive) {
+      this.brake = Math.max(0, this.brake - dt * 5.0);
+    }
+
+    if (input.keyClutch) {
+      this.clutch = Math.min(1, this.clutch + dt * 10.0);
+    } else if (!input.mouseClutchActive) {
+      this.clutch = Math.max(0, this.clutch - dt * 7.5);
+    }
+
+    let rawClutch = this.clutch;
+    const currentThrottle = this.throttle;
+    const currentBrake = this.brake;
+    const finalThrottleInput = mapThrottleResponse(currentThrottle, this.driveMode);
+
+    const engine = ENGINES[this.engineId];
+    const gears = getEngineGears(this.engineId);
+    let currentGear = this.gear;
+    let gearIdx = gears.indexOf(currentGear);
+    let currentRpm = this.rpm;
+
+    // Starter and cold-start sequence
+    const wasStarterActive = this.starterTimer > 0;
+    const isStarterActive = this.isStarted && wasStarterActive;
+    if (isStarterActive) {
+      this.starterTimer = Math.max(0, this.starterTimer - dt);
+      currentRpm = 290 + Math.sin(nowMs * 0.026) * 38;
+      if (this.starterTimer <= 0) {
+        events.startupBark = 1.0;
+        this.startupFlareTimer = 0.55;
+        this.coldStartTimer = 7.0;
+        currentRpm = Math.max(currentRpm, engine.idle * 0.7);
+      }
+    }
+
+    const starterStillActive = this.isStarted && this.starterTimer > 0;
+
+    if (this.isStarted && !starterStillActive && this.startupFlareTimer > 0) {
+      this.startupFlareTimer = Math.max(0, this.startupFlareTimer - dt);
+    }
+    if (this.isStarted && !starterStillActive && this.coldStartTimer > 0) {
+      const warmupSpeed = finalThrottleInput > 0.35 ? 2.5 : 1.0;
+      this.coldStartTimer = Math.max(0, this.coldStartTimer - dt * warmupSpeed);
+    }
+
+    // Shift timer
+    if (this.isShifting) {
+      this.shiftTimer -= dt;
+    }
+
+    const WHEEL_RADIUS = 0.33;
+    let gearRatio = gearIdx > 0 ? engine.gears[currentGear] : 0;
+    let totalRatio = gearIdx > 0 ? gearRatio * engine.finalDrive : 1;
+    const drivetrainRpm =
+      gearIdx > 0 ? (this.virtualSpeed * totalRatio * 30) / (Math.PI * WHEEL_RADIUS) : 0;
+
+    // Automatic transmission
+    if (this.autoTransmission && this.isStarted && !starterStillActive && !this.isShifting) {
+      this.autoShiftCooldown = Math.max(0, this.autoShiftCooldown - dt);
+      if (this.autoShiftCooldown <= 0) {
+        const nextGearName = gearIdx < gears.length - 1 ? gears[gearIdx + 1] : undefined;
+        const { upshiftRpm, downshiftRpm } = getShiftThresholds(
+          engine,
+          finalThrottleInput,
+          this.driveMode,
+          currentGear,
+          nextGearName,
+          currentBrake
+        );
+
+        let canDownshift = false;
+        if (gearIdx > 1) {
+          const currentRatio = engine.gears[currentGear];
+          const prevRatio = engine.gears[gears[gearIdx - 1]];
+          const projectedRpm = drivetrainRpm * (prevRatio / currentRatio);
+          canDownshift = projectedRpm < engine.redline * activeProfile.maxDownshiftProjectedRatio;
+        }
+
+        const isStoppingDownshift = this.virtualSpeed < 1.2 && gearIdx > 1;
+        const isClutchNearLock = Math.abs(currentRpm - drivetrainRpm) < 400;
+        const allowAutoUpshift =
+          (currentBrake < 0.05 && finalThrottleInput > 0.04) ||
+          drivetrainRpm > engine.redline * 0.98;
+
+        let shiftRes: { gear: string; upshiftBrap?: number; haptic: SimHapticPulse } | null = null;
+        if (
+          allowAutoUpshift &&
+          drivetrainRpm > upshiftRpm &&
+          isClutchNearLock &&
+          gearIdx < gears.length - 1 &&
+          gearIdx > 0
+        ) {
+          shiftRes = this.shift(1);
+          this.autoShiftCooldown = activeProfile.upshiftCooldownSec;
+        } else if (
+          gearIdx > 1 &&
+          (drivetrainRpm < downshiftRpm || isStoppingDownshift) &&
+          canDownshift
+        ) {
+          shiftRes = this.shift(-1);
+          this.autoShiftCooldown =
+            finalThrottleInput > 0.78 || currentBrake > 0.55
+              ? activeProfile.downshiftCooldownSec * 0.55
+              : activeProfile.downshiftCooldownSec;
+        } else if (gearIdx === 0 && finalThrottleInput > 0.12 && currentBrake < 0.1) {
+          shiftRes = this.shift(1);
+          this.autoShiftCooldown = 0.8;
+        }
+
+        if (shiftRes) {
+          events.gearChanged = shiftRes.gear;
+          if (shiftRes.upshiftBrap !== undefined) events.upshiftBrap = shiftRes.upshiftBrap;
+          events.hapticPulses.push(shiftRes.haptic);
+          currentGear = this.gear;
+          gearIdx = gears.indexOf(currentGear);
+          gearRatio = gearIdx > 0 ? engine.gears[currentGear] : 0;
+          totalRatio = gearIdx > 0 ? gearRatio * engine.finalDrive : 1;
+        }
+      }
+      this.clutch = 0;
+      rawClutch = 0;
+    }
+
+    const rpmRatio = Math.max(0, currentRpm / engine.redline);
+
+    // Launch control
+    const isLaunchControlActive =
+      this.isStarted &&
+      !starterStillActive &&
+      gearIdx === 1 &&
+      this.virtualSpeed < 1.5 &&
+      currentBrake > 0.5 &&
+      finalThrottleInput > 0.6 &&
+      this.driveMode !== 'comfort';
+    this.isLaunchControl = isLaunchControlActive;
+
+    // Clutch engagement
+    const bitePoint = 0.5;
+    const biteWindow = 0.45;
+    let clutchEngagement = 0;
+    if (rawClutch < bitePoint - biteWindow) {
+      clutchEngagement = 1.0;
+    } else if (rawClutch > bitePoint + biteWindow) {
+      clutchEngagement = 0.0;
+    } else {
+      const normalized = (rawClutch - (bitePoint - biteWindow)) / (biteWindow * 2);
+      clutchEngagement = Math.pow(1 - normalized, 1.2);
+    }
+
+    if (this.autoClutch && gearIdx > 0 && rawClutch < 0.1) {
+      const lockSafeRpm = engine.idle + 150;
+      const launchTargetRpm =
+        engine.idle + 650 + finalThrottleInput * Math.min(2000, engine.redline * 0.2);
+
+      if (
+        isLaunchControlActive ||
+        (currentBrake > 0.05 && drivetrainRpm < lockSafeRpm) ||
+        (this.virtualSpeed < 1.5 && finalThrottleInput < 0.05)
+      ) {
+        clutchEngagement = 0.0;
+      } else if (drivetrainRpm < lockSafeRpm) {
+        if (currentRpm <= engine.idle + 50) {
+          clutchEngagement = 0.0;
+        } else {
+          const t = Math.min(
+            1.0,
+            (currentRpm - (engine.idle + 50)) /
+              Math.max(350, launchTargetRpm - (engine.idle + 50))
+          );
+          clutchEngagement = t * 0.55;
+        }
+      } else {
+        clutchEngagement = 1.0;
+      }
+    }
+
+    if (this.isShifting || gearIdx === 0 || isLaunchControlActive) {
+      clutchEngagement = 0.0;
+    }
+
+    // Forced induction boost
+    let targetBoost = 0;
+    let boostBuildSpeed = 4.2;
+    if (this.isStarted && !starterStillActive) {
+      if (engine.turbo) {
+        targetBoost = isLaunchControlActive
+          ? 0.85
+          : finalThrottleInput * Math.min(1, rpmRatio * 1.45);
+        boostBuildSpeed = this.engineId === 'W-Engine' ? 1.8 : 4.2;
+      } else if (engine.supercharged) {
+        targetBoost = finalThrottleInput * Math.min(0.65, 0.18 + rpmRatio * 0.55);
+        boostBuildSpeed = 14.0;
+      }
+    }
+    this.boost += (targetBoost - this.boost) * Math.min(1, dt * boostBuildSpeed);
+
+    // Shift cut and rev-match blip
+    if (this.ignitionCutTimer > 0) {
+      this.ignitionCutTimer = Math.max(0, this.ignitionCutTimer - dt);
+    }
+
+    let autoThrottleOverride = finalThrottleInput;
+    if (this.isShifting && this.autoClutch) {
+      if (this.shiftDirection === 1) {
+        if (!(gearIdx === 1 && this.virtualSpeed < 1.0)) {
+          autoThrottleOverride = 0;
+        }
+      } else if (this.shiftDirection === -1 && activeProfile.autoBlipEnabled && gearIdx > 0) {
+        const targetRatio = engine.gears[currentGear] * engine.finalDrive;
+        const targetRpm = (this.virtualSpeed * targetRatio * 30) / (Math.PI * WHEEL_RADIUS);
+        autoThrottleOverride = computeClosedLoopBlipThrottle(
+          currentRpm,
+          targetRpm,
+          engine.redline
+        );
+      }
+    }
+
+    // Rev limiter and 2-step hold
+    let softLimiterCeiling = 1.0;
+    const launchRpm = Math.round(engine.redline * 0.45);
+    let isLaunchHold = false;
+    let audioLaunchCut = false;
+
+    if (isLaunchControlActive) {
+      this.isFuelCut = false;
+      if (currentRpm >= launchRpm - 180) {
+        isLaunchHold = true;
+        softLimiterCeiling = 0.25;
+        this.launchCycle = (this.launchCycle + dt) % 0.062;
+        audioLaunchCut = this.launchCycle < 0.062 * 0.38;
+      } else {
+        this.launchCycle = 0;
+      }
+    } else if (activeProfile.limiterStyle === 'soft') {
+      this.isFuelCut = false;
+      this.limiterCycle = 0;
+      if (currentRpm > engine.redline - 150) {
+        softLimiterCeiling = Math.max(0, 1.0 - (currentRpm - (engine.redline - 150)) / 190);
+      }
+    } else {
+      if (currentRpm >= engine.redline) {
+        const period = activeProfile.limiterCutPeriodSec || 0.055;
+        this.limiterCycle = (this.limiterCycle + dt) % period;
+        this.isFuelCut = this.limiterCycle < period * 0.6;
+      } else if (currentRpm < engine.redline - 45) {
+        this.isFuelCut = false;
+        this.limiterCycle = 0;
+      }
+    }
+
+    const flareThrottle =
+      this.isStarted &&
+      !starterStillActive &&
+      this.startupFlareTimer > 0 &&
+      currentRpm < Math.min(engine.redline * 0.35, engine.idle + 1150)
+        ? 0.45 * (this.startupFlareTimer / 0.55)
+        : 0;
+
+    const isIgnitionCut = this.isFuelCut || this.ignitionCutTimer > 0;
+    const effectiveThrottle = isIgnitionCut
+      ? 0
+      : Math.min(softLimiterCeiling, Math.max(autoThrottleOverride, flareThrottle));
+
+    const coldProgress = this.isStarted ? Math.min(1, this.coldStartTimer / 7.0) : 0;
+    const effectiveIdle = engine.idle + coldProgress * Math.min(650, engine.idle * 0.65);
+
+    const engineTorque = calculateEngineTorque(
+      this.engineId,
+      currentRpm,
+      { ...engine, idle: effectiveIdle },
+      effectiveThrottle,
+      this.isStarted && !starterStillActive,
+      gearIdx === 0
+    );
+
+    if (this.isFuelCut) {
+      if (this.revLimiterCooldown <= 0) {
+        this.revLimiterCooldown = 0.045;
+        events.hapticPulses.push({ duration: 40, weak: 1.0, strong: 1.0 });
+      }
+    }
+    if (this.revLimiterCooldown > 0) this.revLimiterCooldown -= dt;
+
+    // Drivetrain and longitudinal dynamics (SI)
+    const VEHICLE_MASS = engine.vehicleMassKg;
+    const RAD_TO_RPM = 60 / (2 * Math.PI);
+
+    const compressionInertia = (1 - effectiveThrottle) * (engine.inertia * 0.5) * (1 - rpmRatio);
+    const baseInertia = (engine.inertia + compressionInertia) * 1.4;
+    const effectiveEngineInertia = gearIdx > 0 ? baseInertia * 1.15 : baseInertia;
+    const drivetrainInertia =
+      gearIdx > 0 ? VEHICLE_MASS * Math.pow(WHEEL_RADIUS / totalRatio, 2) : 0.1;
+
+    const deltaRpm = currentRpm - drivetrainRpm;
+
+    const rollingDrag = this.virtualSpeed > 0.05 ? VEHICLE_MASS * 0.14 : 0;
+    const aeroDrag = engine.aeroDragCoeff * this.virtualSpeed * this.virtualSpeed;
+    const brakeForce = this.virtualSpeed > 0.01 ? currentBrake * VEHICLE_MASS * 9.8 : 0;
+    const roadLoadForceN = rollingDrag + aeroDrag + brakeForce;
+
+    if (this.isShifting && this.shiftTimer <= 0) {
+      this.isShifting = false;
+      const shockImpact = Math.min(1.0, Math.abs(deltaRpm) / 1500);
+      events.hapticPulses.push({
+        duration: 90,
+        weak: 0.4,
+        strong: 0.5 + shockImpact * 0.5,
+      });
+    }
+
+    const capacityMultiplier = 2.6;
+    const clutchCapacity = clutchEngagement * engine.peakTorqueNm * capacityMultiplier;
+    const lockThreshold = 220;
+
+    let isSpinning = false;
+    let spinSlipTarget = 0;
+    if (!this.tcsEnabled && clutchEngagement > 0.8 && gearIdx > 0 && engineTorque > 0) {
+      const rawWheelForce = (engineTorque * engine.drivetrainEfficiency * totalRatio) / WHEEL_RADIUS;
+      const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
+      if (rawWheelForce > maxTractionForce * 1.02) {
+        isSpinning = true;
+        spinSlipTarget = Math.min(1, (rawWheelForce - maxTractionForce) / maxTractionForce);
+      }
+    }
+    this.tireSlip += (spinSlipTarget - this.tireSlip) * Math.min(1, dt * 10);
+
+    const isLocked =
+      !isSpinning && Math.abs(deltaRpm) < lockThreshold && clutchEngagement > 0.8 && gearIdx > 0;
+
+    let torqueTransferred = 0;
+
+    if (isLocked) {
+      const effectiveEngineTorque =
+        engineTorque > 0 ? engineTorque * engine.drivetrainEfficiency : engineTorque;
+      const rawTractionForce = (effectiveEngineTorque * totalRatio) / WHEEL_RADIUS;
+      const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
+      const tractionForce = Math.min(rawTractionForce, maxTractionForce);
+      const netForce = tractionForce - roadLoadForceN;
+
+      const effectiveMass =
+        VEHICLE_MASS + effectiveEngineInertia * Math.pow(totalRatio / WHEEL_RADIUS, 2);
+      const linearAccel = netForce / effectiveMass;
+
+      this.virtualSpeed = Math.max(0, this.virtualSpeed + linearAccel * dt);
+      currentRpm = (this.virtualSpeed * 30 * totalRatio) / (Math.PI * WHEEL_RADIUS);
+
+      torqueTransferred = engineTorque;
+      this.torqueTransferred = torqueTransferred;
+
+      if (!this.wasLocked && Math.abs(deltaRpm) > 60) {
+        const gearShock = (deltaRpm / 1500) * (1 / (totalRatio || 1));
+        const inertiaFactor = engine.inertia / 0.05;
+        const impulse = gearShock * (engine.peakTorqueNm / (VEHICLE_MASS * inertiaFactor));
+        this.virtualSpeed = Math.max(0, this.virtualSpeed + impulse * 0.4);
+        if (this.isStarted) {
+          events.shiftClunk = Math.abs(gearShock);
+        }
+      }
+      this.wasLocked = true;
+    } else if (isSpinning) {
+      this.wasLocked = false;
+      const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
+      const netForce = maxTractionForce - roadLoadForceN;
+      this.virtualSpeed = Math.max(0, this.virtualSpeed + (netForce / VEHICLE_MASS) * dt);
+
+      const tractionTorqueAtCrank =
+        (maxTractionForce * WHEEL_RADIUS) / (totalRatio * engine.drivetrainEfficiency);
+      torqueTransferred = tractionTorqueAtCrank * 0.92;
+      this.torqueTransferred = torqueTransferred;
+
+      const engineAcc =
+        ((engineTorque - torqueTransferred) / effectiveEngineInertia) * RAD_TO_RPM;
+      currentRpm += engineAcc * dt;
+    } else {
+      this.wasLocked = false;
+      const subSteps = 8;
+      const subDt = dt / subSteps;
+      let subRpm = currentRpm;
+      let subSpeed = this.virtualSpeed;
+
+      for (let i = 0; i < subSteps; i++) {
+        const subDtRpm = gearIdx > 0 ? (subSpeed * 30 * totalRatio) / (Math.PI * WHEEL_RADIUS) : 0;
+        const subDelta = subRpm - subDtRpm;
+        const subSlipFactor = Math.max(-1, Math.min(1, subDelta / 280));
+        const subTorque = subSlipFactor * clutchCapacity;
+
+        let subEngAcc = ((engineTorque - subTorque) / effectiveEngineInertia) * RAD_TO_RPM;
+        if (gearIdx === 0 || this.clutch > 0.5) {
+          const engineScale = engine.peakTorqueNm / 500;
+          const dampingLowRpmReduction = subRpm < 1000 ? subRpm / 1000 : 1.0;
+          const internalDrag = (subRpm / 1000) * 14 * (engine.inertia / 0.05);
+          const subRpmRatio = Math.max(0, subRpm / engine.redline);
+          const dampingForce =
+            ((subRpm * 0.01 + Math.pow(subRpmRatio, 2) * 45) * engineScale + internalDrag) *
+            dampingLowRpmReduction;
+          subEngAcc -= dampingForce;
+        }
+
+        let nextRpm = !starterStillActive ? subRpm + subEngAcc * subDt : subRpm;
+        let nextSpeed = subSpeed;
+
+        if (gearIdx > 0) {
+          const roadLoadTorque = (roadLoadForceN * WHEEL_RADIUS) / totalRatio;
+          const maxTractionTorque =
+            (VEHICLE_MASS * 9.81 * engine.maxTractionG * WHEEL_RADIUS) / totalRatio;
+          const effectiveDriveTorque = Math.min(
+            subTorque > 0 ? subTorque * engine.drivetrainEfficiency : subTorque,
+            maxTractionTorque
+          );
+          const drivetrainAcc = (effectiveDriveTorque - roadLoadTorque) / drivetrainInertia;
+          nextSpeed = Math.max(0, subSpeed + drivetrainAcc * (WHEEL_RADIUS / totalRatio) * subDt);
+        } else {
+          nextSpeed = Math.max(0, subSpeed - (roadLoadForceN / VEHICLE_MASS) * subDt);
+        }
+
+        const nextDtRpm = gearIdx > 0 ? (nextSpeed * 30 * totalRatio) / (Math.PI * WHEEL_RADIUS) : 0;
+        if (
+          !starterStillActive &&
+          gearIdx > 0 &&
+          clutchEngagement > 0.5 &&
+          subDelta * (nextRpm - nextDtRpm) <= 0
+        ) {
+          nextRpm = nextDtRpm;
+        }
+
+        subRpm = nextRpm;
+        subSpeed = nextSpeed;
+        torqueTransferred = subTorque;
+      }
+
+      if (!starterStillActive && isLaunchHold) {
+        const holdTarget = launchRpm + Math.sin(nowMs * 0.045) * 18;
+        subRpm += (holdTarget - subRpm) * Math.min(1, dt * 18);
+      }
+
+      currentRpm = subRpm;
+      this.virtualSpeed = subSpeed;
+      this.torqueTransferred = torqueTransferred;
+    }
+
+    // Stall detection and off-state decay
+    if (this.isStarted && !starterStillActive) {
+      const stallThreshold = 340;
+      if ((currentRpm < stallThreshold && clutchEngagement > 0.2) || currentRpm < 50) {
+        this.stallTimer += dt;
+        if (this.stallTimer > 0.12) {
+          this.isStarted = false;
+          this.stallTimer = 0;
+          events.stalled = true;
+        }
+      } else {
+        this.stallTimer = 0;
+      }
+    } else if (!this.isStarted) {
+      if (currentRpm > 0 && clutchEngagement < 0.2) {
+        currentRpm = Math.max(0, currentRpm - dt * 1100);
+      }
+    }
+
+    currentRpm = Math.min(engine.redline + 400, Math.max(0, currentRpm));
+    this.rpm = currentRpm;
+    this.displayRpm += (currentRpm - this.displayRpm) * 0.42;
+
+    // Exhaust temperature and telemetry
+    const [idleBase, throttleSpan, rpmSpan, heatRate, coolRate] =
+      engine.strokes === 2
+        ? [360, 400, 260, 0.22, 0.08]
+        : engine.id === 'V4'
+          ? [310, 380, 240, 0.28, 0.12]
+          : engine.turbo
+            ? [290, 390, 240, 0.17, 0.06]
+            : [260, 360, 230, 0.14, 0.05];
+
+    const targetTemp = !this.isStarted
+      ? 28
+      : idleBase + effectiveThrottle * throttleSpan + rpmRatio * rpmSpan;
+    const tempRate = this.isStarted
+      ? targetTemp > this.exhaustTempC
+        ? dt * heatRate
+        : dt * coolRate
+      : dt * coolRate;
+    this.exhaustTempC += (targetTemp - this.exhaustTempC) * Math.min(1, tempRate);
+
+    const speedKmh = this.virtualSpeed * 3.6;
+    const instG = (this.virtualSpeed - this.prevSpeed) / (Math.max(0.001, dt) * 9.81);
+    this.prevSpeed = this.virtualSpeed;
+    this.gForce += (instG - this.gForce) * Math.min(1, dt * 12);
+
+    if (speedKmh < 0.5) {
+      this.runActive = false;
+      this.runTime = 0;
+    } else {
+      if (!this.runActive && speedKmh >= 1.0) {
+        this.runActive = true;
+        this.runTime = 0;
+        this.time0to100 = null;
+        this.time0to200 = null;
+      }
+      if (this.runActive) {
+        this.runTime += dt;
+        if (speedKmh >= 100 && this.time0to100 === null) {
+          this.time0to100 = this.runTime;
+        }
+        if (speedKmh >= 200 && this.time0to200 === null) {
+          this.time0to200 = this.runTime;
+        }
+      }
+    }
+
+    const loadRatio = Math.min(1, Math.abs(this.torqueTransferred) / Math.max(1, engine.peakTorqueNm));
+    const roughness =
+      starterStillActive || (currentRpm < engine.idle + 400 && finalThrottleInput > 0.6 && gearIdx > 0)
+        ? 0.55
+        : 0.08 * (1 - engine.balanceFactor);
+    const tempPopScale = Math.min(1, Math.max(0, (this.exhaustTempC - 340) / 140));
+
+    return {
+      telemetry: this.getTelemetry(),
+      audio: {
+        rpm: currentRpm,
+        throttle: isLaunchHold ? Math.max(0.55, effectiveThrottle) : effectiveThrottle,
+        load: loadRatio,
+        roughness: isLaunchHold ? Math.max(roughness, 0.32) : roughness,
+        fuelCut: isIgnitionCut || audioLaunchCut,
+        starter: starterStillActive,
+        coldStart: this.coldStartTimer > 0.3,
+        tireSlip: this.tireSlip,
+        boost: this.boost,
+        overrunPopGain: activeProfile.overrunPopGain * (isLaunchControlActive ? 1.25 : tempPopScale),
+      },
+      events,
+      hapticsActiveRpmRatio:
+        this.isStarted && currentRpm <= engine.redline
+          ? (currentRpm / engine.redline) * 0.1 * (1.1 - engine.balanceFactor)
+          : undefined,
+      finalThrottleInput,
+    };
+  }
+}

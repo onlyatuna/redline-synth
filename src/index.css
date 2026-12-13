@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="motec"] {
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --bg-app: #09090b;
+  --bg-panel: #111114;
+  --bg-well: #070709;
+  --bg-control: #18181c;
+  --bg-control-hover: #222228;
+  --border-subtle: #232329;
+  --border-strong: #383842;
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --accent: #ff4d00;
+  --accent-fg: #ffffff;
+  --danger: #ef4444;
+  --warn: #f59e0b;
+  --ok: #22c55e;
+
+  --radius-panel: 6px;
+  --radius-control: 4px;
+}
+
+[data-theme="analog"] {
+  --bg-app: #131210;
+  --bg-panel: #1c1a16;
+  --bg-well: #0f0e0c;
+  --bg-control: #26221d;
+  --bg-control-hover: #312c25;
+  --border-subtle: #353028;
+  --border-strong: #4e463a;
+
+  --text-primary: #f4eee0;
+  --text-secondary: #bfb5a2;
+  --text-muted: #8a7f6f;
+
+  --accent: #ffb020;
+  --accent-fg: #14120f;
+  --danger: #e11d48;
+  --warn: #ffb020;
+  --ok: #84cc16;
+
+  --radius-panel: 8px;
+  --radius-control: 5px;
+}
+
+[data-theme="dyno"] {
+  --bg-app: #e4e6ea;
+  --bg-panel: #f3f4f6;
+  --bg-well: #dcdfe5;
+  --bg-control: #e8eaee;
+  --bg-control-hover: #d5d9e0;
+  --border-subtle: #c5c9d1;
+  --border-strong: #9ca3af;
+
+  --text-primary: #141518;
+  --text-secondary: #3f4451;
+  --text-muted: #646b7a;
+
+  --accent: #e03e1a;
+  --accent-fg: #ffffff;
+  --danger: #dc2626;
+  --warn: #d97706;
+  --ok: #16a34a;
+
+  --radius-panel: 6px;
+  --radius-control: 4px;
+}
+
+body {
+  font-family: var(--font-mono);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--bg-well);
+}
+
+.cockpit-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cockpit-scroll::-webkit-scrollbar-track {
+  background: var(--bg-well);
+  border-radius: 9999px;
+}
+
+.cockpit-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
