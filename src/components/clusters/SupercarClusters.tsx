@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ENGINES } from '../../data/engines';
 import { THEME_META } from '../../theme';
 import { calculateHorsepower, interpolateTorqueCurve } from '../../utils/engineUtils';
@@ -50,17 +50,21 @@ export function FerrariTwinTftCluster({
   return (
     <div className="cluster-housing flex flex-col items-center gap-2">
       {/* Shift LED strip */}
-      <div className="flex items-center gap-2 px-3 py-1 rounded-[var(--radius-control)] bg-[var(--bg-well)] border border-[var(--border-subtle)] shadow-inner">
-        <span className="text-[8px] font-bold tracking-widest text-[var(--text-muted)] mr-1">
+      <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-well)] border border-[var(--border-subtle)] shadow-inner">
+        <span className="text-[8px] font-bold tracking-widest text-[var(--text-muted)] mr-0.5">
           {is812 ? '812' : '458'}
         </span>
         {ferrariLeds.map((thr, idx) => {
           const lit = rpmRatio >= thr;
+          const archY = [3, 1, 0, 1, 3][idx];
           return (
             <div
               key={idx}
-              className={`w-3 h-2 rounded-[1px] ${isFuelCut && idx >= 3 ? 'animate-pulse' : ''}`}
+              className={`w-3 h-2 rounded-full transition-colors duration-75 ${
+                isFuelCut && idx >= 3 ? 'animate-pulse' : ''
+              }`}
               style={{
+                transform: `translateY(${archY}px)`,
                 backgroundColor: lit ? '#ef4444' : palette.ledOff,
                 boxShadow: lit ? '0 0 6px #ef4444' : 'none',
               }}
@@ -234,10 +238,25 @@ export function Chiron500Cluster({
   const startAngle = 225;
   const angleRange = 270;
   const speedMax = 500;
+  const speedToNorm = (s: number) => {
+    const clamped = Math.min(Math.max(s, 0), speedMax);
+    return clamped <= 200 ? (clamped / 200) * 0.5 : 0.5 + ((clamped - 200) / 300) * 0.5;
+  };
 
-  const speedNeedleRef = useSpringNeedle(speed, speedMax, speedMax, 1, startAngle, angleRange, false);
-  const speedTicks = [0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500];
-  const speedMinorTicks = buildMinorTicks(0, 500, 50, 5);
+  const speedNeedleRef = useSpringNeedle(
+    speedToNorm(speed) * speedMax,
+    speedMax,
+    speedMax,
+    1,
+    startAngle,
+    angleRange,
+    false
+  );
+  const speedTicks = [0, 40, 80, 120, 160, 200, 250, 300, 350, 400, 450, 500];
+  const speedMinorTicks = [
+    ...buildMinorTicks(0, 200, 40, 4),
+    ...buildMinorTicks(200, 500, 50, 5),
+  ];
   const rpmPct = Math.min(100, (rpm / redline) * 100);
   const w16Curve = ENGINES['W-Engine']?.torqueCurve ?? [];
   const livePs = Math.round(
@@ -299,7 +318,7 @@ export function Chiron500Cluster({
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
           <circle cx="100" cy="100" r="95" fill="none" stroke={palette.tickMinor} strokeOpacity="0.25" strokeWidth="0.8" />
           {speedMinorTicks.map(({ value }) => {
-            const rad = (((startAngle + (value / speedMax) * angleRange) - 90) * Math.PI) / 180;
+            const rad = (((startAngle + speedToNorm(value) * angleRange) - 90) * Math.PI) / 180;
             return (
               <line
                 key={`ch-m-${value}`}
@@ -314,7 +333,7 @@ export function Chiron500Cluster({
             );
           })}
           {speedTicks.map((s) => {
-            const rad = (((startAngle + (s / speedMax) * angleRange) - 90) * Math.PI) / 180;
+            const rad = (((startAngle + speedToNorm(s) * angleRange) - 90) * Math.PI) / 180;
             return (
               <g key={`ch-${s}`}>
                 <line
@@ -426,6 +445,7 @@ export function LfaRingCluster({
   theme,
 }: ClusterProps) {
   const palette = THEME_META[theme];
+  const [ringShifted, setRingShifted] = useState(false);
   const maxRpm = redline + 1500;
   const startAngle = 225;
   const angleRange = 270;
@@ -452,18 +472,59 @@ export function LfaRingCluster({
   const activeSweepLen = (Math.min(Math.max(rpm, 0), maxRpm) / maxRpm) * (sweepCirc * 0.75);
 
   return (
-    <div className="cluster-housing flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
+    <div className="cluster-housing flex flex-wrap sm:flex-nowrap items-center justify-center gap-3 overflow-hidden">
       <div
-        className="flex order-2 sm:order-1 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
+        className={`flex order-2 sm:order-1 flex-col justify-between rounded-[var(--radius-panel)] border p-3 transition-all duration-300 ease-out ${
+          ringShifted
+            ? 'w-32 sm:w-52 h-36 sm:h-48 2xl:w-60 2xl:h-56'
+            : 'w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56'
+        }`}
         style={{ backgroundColor: 'var(--bg-well)', borderColor: 'var(--border-subtle)' }}
       >
         <div>
-          <div className="text-[9px] uppercase tracking-widest text-[var(--text-muted)]">Speed</div>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[9px] uppercase tracking-widest text-[var(--text-muted)]">
+              Speed
+            </span>
+            <button
+              type="button"
+              aria-pressed={ringShifted}
+              onClick={() => setRingShifted((v) => !v)}
+              title="Slide LFA Ring"
+              className={`hidden sm:inline-flex px-1.5 py-0.5 rounded-[2px] text-[8px] font-bold tracking-wider border cursor-pointer transition-colors ${
+                ringShifted
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+                  : 'bg-[var(--bg-control)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              RING
+            </button>
+          </div>
           <div className="font-display text-3xl font-bold tabular-nums text-[var(--text-primary)] leading-tight">
             {Math.round(speed)}
           </div>
           <div className="text-[9px] text-[var(--text-muted)]">KM/H</div>
         </div>
+        {ringShifted && (
+          <div className="hidden sm:grid grid-cols-2 gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <div>
+              <div className="text-[8px] text-[var(--text-muted)]">G-FORCE</div>
+              <div className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
+                {gForce >= 0 ? '+' : ''}
+                {gForce.toFixed(2)}G
+              </div>
+            </div>
+            <div>
+              <div className="text-[8px] text-[var(--text-muted)]">EGT</div>
+              <div
+                className="text-xs font-bold tabular-nums"
+                style={{ color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)' }}
+              >
+                {Math.round(exhaustTempC)}°C
+              </div>
+            </div>
+          </div>
+        )}
         <div className="pt-2 border-t border-[var(--border-subtle)]">
           <div className="text-[9px] uppercase tracking-widest text-[var(--text-muted)]">RPM</div>
           <div
@@ -475,7 +536,7 @@ export function LfaRingCluster({
         </div>
       </div>
 
-      <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
+      <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2 transition-transform duration-300 ease-out">
         <div
           className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100 dial-bezel"
           style={{
@@ -588,7 +649,11 @@ export function LfaRingCluster({
       </div>
 
       <div
-        className="flex order-3 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
+        className={`flex order-3 flex-col justify-between rounded-[var(--radius-panel)] border transition-all duration-300 ease-out overflow-hidden ${
+          ringShifted
+            ? 'w-32 sm:w-0 sm:p-0 sm:border-0 sm:opacity-0 h-36 sm:h-44 2xl:h-56 p-3'
+            : 'w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 p-3'
+        }`}
         style={{ backgroundColor: 'var(--bg-well)', borderColor: 'var(--border-subtle)' }}
       >
         <div>
@@ -774,6 +839,168 @@ export function TrackTftCluster({
                 style={{
                   color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)',
                 }}
+              >
+                {Math.round(exhaustTempC)}°C
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const GR_RPM_SEGMENTS = Array.from({ length: 28 }, (_, idx) => ({
+  idx,
+  ratio: (idx + 1) / 28,
+}));
+
+export function GrYarisTftCluster({
+  rpm,
+  speed,
+  redline,
+  gear,
+  isFuelCut,
+  boostBar,
+  exhaustTempC,
+  gForce,
+  theme,
+}: ClusterProps) {
+  const palette = THEME_META[theme];
+  const maxRpm = redline + 1000;
+  const barRatio = Math.min(1, Math.max(0, rpm / maxRpm));
+  const redlineRatio = redline / maxRpm;
+  const shiftWarn = rpm >= redline * 0.9;
+  const boostPct = Math.min(100, Math.max(0, (boostBar / 1.8) * 100));
+
+  return (
+    <div className="cluster-housing w-full max-w-[620px] 2xl:max-w-[700px] flex flex-col gap-2">
+      <div
+        className="rounded-[var(--radius-panel)] border-2 p-3 flex flex-col gap-2.5"
+        style={{ backgroundColor: palette.dialBg, borderColor: palette.dialRing }}
+      >
+        {/* Top shift banner */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[9px] font-bold tracking-widest text-[var(--text-muted)]">
+            GR-FOUR · TRACK
+          </span>
+          <div
+            className={`px-2 py-0.5 rounded-[2px] text-[8px] font-bold tracking-widest ${
+              shiftWarn
+                ? 'bg-[#ef4444] text-white'
+                : 'bg-[var(--bg-well)] text-[var(--text-muted)]'
+            } ${isFuelCut ? 'animate-pulse' : ''}`}
+          >
+            {shiftWarn ? 'SHIFT' : 'G16E-GTS'}
+          </div>
+        </div>
+
+        {/* Horizontal stepped RPM bar */}
+        <div className="flex flex-col gap-1">
+          <div className="flex items-end gap-[2px] h-10 xl:h-12">
+            {GR_RPM_SEGMENTS.map((seg) => {
+              const active = barRatio >= seg.ratio;
+              const isRed = seg.ratio >= redlineRatio;
+              const fill = !active
+                ? palette.ledOff
+                : isRed
+                  ? palette.redline
+                  : seg.ratio >= redlineRatio * 0.85
+                    ? '#f59e0b'
+                    : '#e4e4e7';
+              return (
+                <div
+                  key={seg.idx}
+                  className="flex-1 rounded-t-[1px] h-full"
+                  style={{ backgroundColor: fill }}
+                />
+              );
+            })}
+          </div>
+          <div
+            className="flex justify-between text-[9px] font-mono tabular-nums pt-0.5 border-t"
+            style={{ color: palette.tickMinor, borderColor: palette.dialRing }}
+          >
+            <span>0</span>
+            <span>2</span>
+            <span>4</span>
+            <span>6</span>
+            <span style={{ color: palette.redline }}>{(redline / 1000).toFixed(0)} RL</span>
+            <span>{(maxRpm / 1000).toFixed(0)}</span>
+          </div>
+        </div>
+
+        {/* 3-column readout */}
+        <div
+          className="grid grid-cols-[1fr_110px_1fr] sm:grid-cols-[1fr_136px_1fr] gap-2.5 items-stretch pt-1.5 border-t"
+          style={{ borderColor: palette.dialRing }}
+        >
+          <div
+            className="rounded-[var(--radius-control)] border p-2 flex flex-col justify-between"
+            style={{ borderColor: palette.dialRing, backgroundColor: 'var(--bg-panel)' }}
+          >
+            <div>
+              <div className="text-[8px] uppercase tracking-widest text-[var(--text-muted)]">
+                BOOST
+              </div>
+              <div className="font-display text-xl font-bold tabular-nums text-[var(--text-primary)]">
+                {boostBar.toFixed(2)}
+                <span className="text-[9px] text-[var(--text-muted)] ml-0.5">BAR</span>
+              </div>
+            </div>
+            <div className="w-full h-1.5 bg-[var(--bg-well)] rounded-[2px] overflow-hidden border border-[var(--border-subtle)]">
+              <div
+                className="h-full transition-all duration-75"
+                style={{ width: `${boostPct}%`, backgroundColor: '#ef4444' }}
+              />
+            </div>
+          </div>
+
+          <div
+            className="rounded-[var(--radius-control)] border-2 flex flex-col items-center justify-center py-1"
+            style={{
+              borderColor: gear === 'N' ? palette.shiftMid : '#ef4444',
+              backgroundColor: 'var(--bg-well)',
+            }}
+          >
+            <span
+              className="font-display text-4xl font-bold leading-none tabular-nums"
+              style={{ color: gear === 'N' ? palette.shiftMid : 'var(--text-primary)' }}
+            >
+              {gear}
+            </span>
+            <span className="font-display text-xl font-bold tabular-nums text-[var(--text-primary)] mt-1">
+              {Math.round(speed)}
+              <span className="text-[9px] text-[var(--text-muted)] ml-0.5">KM/H</span>
+            </span>
+            <span
+              className="text-[9px] font-mono tabular-nums"
+              style={{ color: isFuelCut ? palette.redline : 'var(--text-muted)' }}
+            >
+              {Math.floor(rpm)} RPM
+            </span>
+          </div>
+
+          <div
+            className="rounded-[var(--radius-control)] border p-2 flex flex-col justify-between"
+            style={{ borderColor: palette.dialRing, backgroundColor: 'var(--bg-panel)' }}
+          >
+            <div className="flex justify-between items-baseline">
+              <span className="text-[8px] text-[var(--text-muted)]">SPLIT</span>
+              <span className="text-[10px] font-bold text-[#ef4444]">30:70</span>
+            </div>
+            <div className="flex justify-between items-baseline">
+              <span className="text-[8px] text-[var(--text-muted)]">G-LOAD</span>
+              <span className="text-[11px] font-bold tabular-nums text-[var(--text-primary)]">
+                {gForce >= 0 ? '+' : ''}
+                {gForce.toFixed(2)}G
+              </span>
+            </div>
+            <div className="pt-1 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
+              <span className="text-[8px] text-[var(--text-muted)]">EGT</span>
+              <span
+                className="text-[11px] font-bold tabular-nums"
+                style={{ color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)' }}
               >
                 {Math.round(exhaustTempC)}°C
               </span>

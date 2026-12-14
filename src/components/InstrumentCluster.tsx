@@ -9,6 +9,7 @@ import {
   Chiron500Cluster,
   LfaRingCluster,
   TrackTftCluster,
+  GrYarisTftCluster,
 } from './clusters/SupercarClusters';
 import { CLUSTER_NAME_MAP, type ClusterProps } from './clusters/shared';
 
@@ -31,6 +32,7 @@ export function InstrumentCluster(props: ClusterProps) {
     case 'Rotary-4':
       return <Stack787BCluster {...props} />;
     case 'Inline-3':
+      return <GrYarisTftCluster {...props} />;
     case 'Boxer-4':
     case 'Inline-6':
     case 'V8-Supercharged':

@@ -307,17 +307,22 @@ export function DualDialCluster(props: ClusterProps) {
           />
           {isE46 &&
             warmupSegments.map((seg) => {
-              const angle = 395 + seg * 7.5;
-              const rad = ((angle - 90) * Math.PI) / 180;
+              const segStart = 392 + seg * 7.8;
+              const segEnd = segStart + 5.6;
+              const r1 = ((segStart - 90) * Math.PI) / 180;
+              const r2 = ((segEnd - 90) * Math.PI) / 180;
+              const radius = 76;
               const lit = warmRatio < 1 - seg / 7;
+              const ledColor = seg < 2 ? '#ef4444' : '#f59e0b';
               return (
-                <circle
+                <path
                   key={`wu-${seg}`}
-                  cx={100 + Math.cos(rad) * 76}
-                  cy={100 + Math.sin(rad) * 76}
-                  r={2.2}
-                  fill={lit ? (seg < 2 ? '#ef4444' : '#f59e0b') : '#29221b'}
-                  style={lit ? { filter: `drop-shadow(0 0 3px ${seg < 2 ? '#ef4444' : '#f59e0b'})` } : undefined}
+                  d={`M ${100 + Math.cos(r1) * radius} ${100 + Math.sin(r1) * radius} A ${radius} ${radius} 0 0 1 ${100 + Math.cos(r2) * radius} ${100 + Math.sin(r2) * radius}`}
+                  fill="none"
+                  stroke={lit ? ledColor : '#29221b'}
+                  strokeWidth="4.2"
+                  strokeLinecap="butt"
+                  style={lit ? { filter: `drop-shadow(0 0 3px ${ledColor})` } : undefined}
                 />
               );
             })}
