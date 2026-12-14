@@ -49,6 +49,22 @@ describe('getShiftThresholds', () => {
     const cap21 = Math.max(engine.idle + 450, engine.redline * 0.22);
     expect(downshiftRpm).toBeLessThanOrEqual(cap21 + 1e-6);
   });
+
+  it('lowers overdrive cruise upshift RPM in comfort without affecting race WOT', () => {
+    const c7 = ENGINES['V8-CrossPlane'];
+    const chiron = ENGINES['W-Engine'];
+
+    const c7Cruise = getShiftThresholds(c7, 0.12, 'comfort', '6', '7', 0);
+    expect(c7Cruise.upshiftRpm).toBeLessThan(1900);
+    expect(c7Cruise.upshiftRpm).toBeGreaterThan(c7Cruise.downshiftRpm * 1.22);
+
+    const chironCruise = getShiftThresholds(chiron, 0.12, 'comfort', '6', '7', 0);
+    expect(chironCruise.upshiftRpm).toBeLessThan(1900);
+    expect(chironCruise.upshiftRpm).toBeGreaterThan(chironCruise.downshiftRpm * 1.22);
+
+    const c7RaceWot = getShiftThresholds(c7, 1.0, 'race', '6', '7', 0);
+    expect(c7RaceWot.upshiftRpm).toBeGreaterThan(c7.redline * 0.85);
+  });
 });
 
 describe('computeOptimalWotUpshiftRpm', () => {

@@ -119,6 +119,16 @@ export function computeOptimalWotUpshiftRpm(
   return maxRpm;
 }
 
+function computeOverdriveCruiseFactor(
+  gearRatio: number | undefined,
+  finalDrive: number
+): number {
+  if (gearRatio === undefined) return 0;
+  const odDepth = Math.max(0, Math.min(1, (0.85 - gearRatio) / 0.35));
+  const tallDepth = Math.max(0, Math.min(1, (3.2 - gearRatio * finalDrive) / 1.5));
+  return Math.min(1, odDepth * 0.65 + tallDepth * 0.55);
+}
+
 export function getShiftThresholds(
   engine: EngineConfig,
   throttle: number,
@@ -129,11 +139,24 @@ export function getShiftThresholds(
 ): { upshiftRpm: number; downshiftRpm: number } {
   const profile = DRIVE_MODES[mode];
   const tps = Math.max(0, Math.min(1, throttle));
+  const clampedBrake = Math.max(0, Math.min(1, brake));
+
+  const modeCruiseWeight = mode === 'comfort' ? 1.0 : mode === 'sport' ? 0.75 : 0;
+  const cruiseWeight =
+    modeCruiseWeight *
+    Math.max(0, 1 - tps / 0.65) *
+    Math.max(0, 1 - clampedBrake / 0.2);
+
+  const currRatio = engine.gears[currentGear];
+  const nextRatio = nextGear ? engine.gears[nextGear] : undefined;
+  const upOdFactor = computeOverdriveCruiseFactor(nextRatio, engine.finalDrive);
+  const dnOdFactor = computeOverdriveCruiseFactor(currRatio, engine.finalDrive);
 
   // Non-linear TPS curve for upshift schedule
   const tpsCurve = Math.pow(tps, 0.85);
   let upshiftRatio =
     profile.minUpshiftRatio + (profile.maxUpshiftRatio - profile.minUpshiftRatio) * tpsCurve;
+  upshiftRatio *= 1 - 0.45 * upOdFactor * cruiseWeight;
 
   let upshiftRpm = engine.redline * upshiftRatio;
 
@@ -149,11 +172,12 @@ export function getShiftThresholds(
   }
 
   const kickdownCurve = Math.pow(tps, 1.35);
-  const brakeBoost = Math.max(0, Math.min(1, brake)) * profile.brakeDownshiftBoost;
-  const downshiftRatio =
+  const brakeBoost = clampedBrake * profile.brakeDownshiftBoost;
+  let downshiftRatio =
     profile.minDownshiftRatio +
     (profile.kickdownDownshiftRatio - profile.minDownshiftRatio) * kickdownCurve +
     brakeBoost;
+  downshiftRatio *= 1 - 0.32 * dnOdFactor * cruiseWeight;
   let downshiftRpm = Math.max(engine.idle + 350, engine.redline * downshiftRatio);
 
   // Cap 2->1 downshift RPM unless kicking down
