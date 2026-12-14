@@ -706,7 +706,7 @@ export function TrackTftCluster({
 }: ClusterProps) {
   const palette = THEME_META[theme];
   const isC7 = engineId === 'V8-CrossPlane';
-  const maxRpm = redline + 1500;
+  const maxRpm = isC7 ? 8000 : redline + 1500;
   const rpmRatio = Math.min(1.15, Math.max(0, rpm / redline));
   const barMaxRatio = rpm / maxRpm;
   const redlineRatio = redline / maxRpm;

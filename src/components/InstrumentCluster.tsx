@@ -33,7 +33,9 @@ export function InstrumentCluster(props: ClusterProps) {
             props.engineId === 'V4' ||
             props.engineId === 'V8-CrossPlane'
           ? 340
-          : 280;
+          : props.engineId === 'Inline-6'
+            ? 300
+            : 280;
 
   const sweepMaxRpm =
     props.engineId === 'V8-FlatPlane' ||
@@ -43,7 +45,9 @@ export function InstrumentCluster(props: ClusterProps) {
       ? 10000
       : props.engineId === 'Inline-6'
         ? 9000
-        : props.engineId === 'Boxer-4' || props.engineId === 'Inline-3'
+        : props.engineId === 'Boxer-4' ||
+            props.engineId === 'Inline-3' ||
+            props.engineId === 'V8-CrossPlane'
           ? 8000
           : props.engineId === 'V8-Supercharged'
             ? 7000

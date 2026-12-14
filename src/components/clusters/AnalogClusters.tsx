@@ -75,7 +75,7 @@ export function DualDialCluster(props: ClusterProps) {
     true
   );
 
-  const speedMax = isHellcat ? 320 : 280;
+  const speedMax = isHellcat ? 320 : isE46 ? 300 : 280;
   const speedNeedleRef = useSpringNeedle(
     speed,
     speedMax,
@@ -93,8 +93,10 @@ export function DualDialCluster(props: ClusterProps) {
   }
   const speedTicks = isHellcat
     ? [0, 40, 80, 120, 160, 200, 240, 280, 320]
-    : [0, 40, 80, 120, 160, 200, 240, 280];
-  const speedMinorTicks = buildMinorTicks(0, speedMax, 40, 4);
+    : isE46
+      ? [0, 50, 100, 150, 200, 250, 300]
+      : [0, 40, 80, 120, 160, 200, 240, 280];
+  const speedMinorTicks = buildMinorTicks(0, speedMax, isE46 ? 50 : 40, isE46 ? 5 : 4);
   const rpmMinorTicks = buildMinorTicks(0, Math.floor(maxRpm / tickStep) * tickStep, tickStep, 4);
 
   const rpmToAngle = (r: number) =>
