@@ -116,3 +116,24 @@ export function useSpringNeedle(
 
   return needleRef;
 }
+
+export function buildMinorTicks(
+  minVal: number,
+  maxVal: number,
+  majorStep: number,
+  subdivisions: number
+): { value: number; isHalf: boolean }[] {
+  if (majorStep <= 0 || subdivisions <= 1) return [];
+  const step = majorStep / subdivisions;
+  const result: { value: number; isHalf: boolean }[] = [];
+  const totalSteps = Math.floor((maxVal - minVal) / step + 1e-6);
+
+  for (let i = 1; i <= totalSteps; i++) {
+    if (i % subdivisions === 0) continue;
+    const value = minVal + i * step;
+    if (value > maxVal + 1e-6) break;
+    const isHalf = subdivisions % 2 === 0 && i % (subdivisions / 2) === 0;
+    result.push({ value, isHalf });
+  }
+  return result;
+}

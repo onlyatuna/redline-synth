@@ -1,6 +1,8 @@
 import React from 'react';
+import { ENGINES } from '../../data/engines';
 import { THEME_META } from '../../theme';
-import { useSpringNeedle, type ClusterProps } from './shared';
+import { calculateHorsepower, interpolateTorqueCurve } from '../../utils/engineUtils';
+import { buildMinorTicks, useSpringNeedle, type ClusterProps } from './shared';
 
 // Twin-TFT analog-center cluster
 export function FerrariTwinTftCluster({
@@ -38,6 +40,7 @@ export function FerrariTwinTftCluster({
   );
 
   const ticks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
+  const minorTicks = buildMinorTicks(0, 10000, 1000, 4);
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
 
@@ -45,9 +48,9 @@ export function FerrariTwinTftCluster({
   const rpmRatio = rpm / redline;
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="cluster-housing flex flex-col items-center gap-2">
       {/* Shift LED strip */}
-      <div className="flex items-center gap-2 px-3 py-1 rounded-[var(--radius-control)] bg-[var(--bg-well)] border border-[var(--border-subtle)]">
+      <div className="flex items-center gap-2 px-3 py-1 rounded-[var(--radius-control)] bg-[var(--bg-well)] border border-[var(--border-subtle)] shadow-inner">
         <span className="text-[8px] font-bold tracking-widest text-[var(--text-muted)] mr-1">
           {is812 ? '812' : '458'}
         </span>
@@ -59,6 +62,7 @@ export function FerrariTwinTftCluster({
               className={`w-3 h-2 rounded-[1px] ${isFuelCut && idx >= 3 ? 'animate-pulse' : ''}`}
               style={{
                 backgroundColor: lit ? '#ef4444' : palette.ledOff,
+                boxShadow: lit ? '0 0 6px #ef4444' : 'none',
               }}
             />
           );
@@ -94,13 +98,33 @@ export function FerrariTwinTftCluster({
         {/* Center tachometer */}
         <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
           <div
-            className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
+            className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center dial-bezel"
             style={{
-              backgroundColor: faceBg,
+              background: is812
+                ? 'radial-gradient(circle at 50% 45%, #dc2626 0%, #991b1b 78%, #691010 100%)'
+                : 'radial-gradient(circle at 50% 45%, #facc15 0%, #eab308 74%, #a16207 100%)',
               borderColor: '#27272e',
             }}
           >
           <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="95" fill="none" stroke={tickColor} strokeOpacity="0.18" strokeWidth="0.8" />
+            {minorTicks.map(({ value, isHalf }) => {
+              const isRed = value >= redline;
+              const rad = ((rpmToAngle(value) - 90) * Math.PI) / 180;
+              const rIn = isHalf ? 85 : 88;
+              return (
+                <line
+                  key={`fer-m-${value}`}
+                  x1={100 + Math.cos(rad) * rIn}
+                  y1={100 + Math.sin(rad) * rIn}
+                  x2={100 + Math.cos(rad) * 93}
+                  y2={100 + Math.sin(rad) * 93}
+                  stroke={isRed ? redZoneColor : tickColor}
+                  strokeOpacity={isHalf ? 0.72 : 0.45}
+                  strokeWidth={isHalf ? 1.2 : 0.8}
+                />
+              );
+            })}
             {ticks.map((tick) => {
               const isRed = tick >= redline;
               const rad = ((rpmToAngle(tick) - 90) * Math.PI) / 180;
@@ -139,19 +163,20 @@ export function FerrariTwinTftCluster({
 
           <div
             ref={rpmNeedleRef}
-            className="absolute w-1.5 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+            className="absolute w-1.5 rounded-t-sm cluster-needle"
             style={{
               backgroundColor: needleColor,
-              bottom: '50%',
+              color: needleColor,
               left: 'calc(50% - 3px)',
               transform: `rotate(${startAngle}deg)`,
               zIndex: 5,
             }}
           />
           <div
-            className="absolute w-8 h-8 rounded-full border-2 z-10"
-            style={{ backgroundColor: '#18181b', borderColor: '#3f3f46' }}
+            className="absolute w-8 h-8 rounded-full border-2 z-10 needle-cap"
+            style={{ borderColor: '#3f3f46' }}
           />
+          <div className="dial-glass" />
           <div
             className="absolute bottom-7 px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-bold tabular-nums"
             style={{ backgroundColor: '#111114', color: '#f4f4f5' }}
@@ -212,10 +237,18 @@ export function Chiron500Cluster({
 
   const speedNeedleRef = useSpringNeedle(speed, speedMax, speedMax, 1, startAngle, angleRange, false);
   const speedTicks = [0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500];
+  const speedMinorTicks = buildMinorTicks(0, 500, 50, 5);
   const rpmPct = Math.min(100, (rpm / redline) * 100);
+  const w16Curve = ENGINES['W-Engine']?.torqueCurve ?? [];
+  const livePs = Math.round(
+    calculateHorsepower(
+      interpolateTorqueCurve(w16Curve, rpm) * Math.min(1, 0.08 + boostBar / 1.45),
+      rpm
+    )
+  );
 
   return (
-    <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
+    <div className="cluster-housing flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       {/* Left display */}
       <div
         className="flex order-2 sm:order-1 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:h-48 rounded-[var(--radius-panel)] border p-2.5"
@@ -255,13 +288,31 @@ export function Chiron500Cluster({
       {/* Center speedometer */}
       <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
         <div
-          className="relative w-60 h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
+          className="relative w-60 h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center dial-bezel"
           style={{
-            backgroundColor: isDyno ? '#f8f9fa' : '#090b0f',
+            background: isDyno
+              ? 'radial-gradient(circle at 50% 45%, #ffffff 0%, #e5e7eb 100%)'
+              : 'radial-gradient(circle at 50% 45%, #161a22 0%, #090b0f 75%, #050608 100%)',
             borderColor: isDyno ? '#9ca3af' : '#64748b',
           }}
         >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={palette.tickMinor} strokeOpacity="0.25" strokeWidth="0.8" />
+          {speedMinorTicks.map(({ value }) => {
+            const rad = (((startAngle + (value / speedMax) * angleRange) - 90) * Math.PI) / 180;
+            return (
+              <line
+                key={`ch-m-${value}`}
+                x1={100 + Math.cos(rad) * 88}
+                y1={100 + Math.sin(rad) * 88}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={value >= 400 ? '#38bdf8' : palette.tickMinor}
+                strokeOpacity="0.55"
+                strokeWidth="0.9"
+              />
+            );
+          })}
           {speedTicks.map((s) => {
             const rad = (((startAngle + (s / speedMax) * angleRange) - 90) * Math.PI) / 180;
             return (
@@ -292,21 +343,22 @@ export function Chiron500Cluster({
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: '#38bdf8',
-            bottom: '50%',
+            color: '#38bdf8',
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-8 h-8 rounded-full border-2 z-10 flex items-center justify-center"
-          style={{ backgroundColor: palette.needleCapBg, borderColor: '#64748b' }}
+          className="absolute w-8 h-8 rounded-full border-2 z-10 flex items-center justify-center needle-cap"
+          style={{ borderColor: '#64748b' }}
         >
           <span className="text-[7px] font-bold text-[var(--text-muted)]">W16</span>
         </div>
+        <div className="dial-glass" />
         <div className="absolute bottom-7 flex flex-col items-center">
           <span className="font-display text-lg font-bold tabular-nums text-[var(--text-primary)] leading-none">
             {Math.round(speed)}
@@ -342,11 +394,19 @@ export function Chiron500Cluster({
             />
           </div>
         </div>
-        <div className="pt-1.5 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
-          <span className="text-[8px] text-[var(--text-muted)]">EGT</span>
-          <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
-            {Math.round(exhaustTempC)}°C
-          </span>
+        <div className="pt-1.5 border-t border-[var(--border-subtle)] flex flex-col gap-1">
+          <div className="flex justify-between items-baseline">
+            <span className="text-[8px] text-[var(--text-muted)]">OUTPUT</span>
+            <span className="text-xs font-bold tabular-nums text-[#38bdf8]">
+              {livePs} PS
+            </span>
+          </div>
+          <div className="flex justify-between items-baseline">
+            <span className="text-[8px] text-[var(--text-muted)]">EGT</span>
+            <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
+              {Math.round(exhaustTempC)}°C
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -383,6 +443,7 @@ export function LfaRingCluster({
   );
 
   const majorTicks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
+  const minorTicks = buildMinorTicks(0, 10000, 1000, 4);
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
 
@@ -391,7 +452,7 @@ export function LfaRingCluster({
   const activeSweepLen = (Math.min(Math.max(rpm, 0), maxRpm) / maxRpm) * (sweepCirc * 0.75);
 
   return (
-    <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
+    <div className="cluster-housing flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       <div
         className="flex order-2 sm:order-1 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
         style={{ backgroundColor: 'var(--bg-well)', borderColor: 'var(--border-subtle)' }}
@@ -416,13 +477,15 @@ export function LfaRingCluster({
 
       <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
         <div
-          className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100"
+          className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100 dial-bezel"
           style={{
             backgroundColor: palette.dialBg,
             borderColor: isRedAlert ? palette.redline : palette.dialRing,
+            boxShadow: isRedAlert ? `0 0 18px ${palette.redline}55` : undefined,
           }}
         >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={palette.tickMinor} strokeOpacity="0.22" strokeWidth="0.8" />
           <circle
             cx="100"
             cy="100"
@@ -443,6 +506,23 @@ export function LfaRingCluster({
             strokeDasharray={`${activeSweepLen} ${sweepCirc}`}
             transform="rotate(135 100 100)"
           />
+          {minorTicks.map(({ value, isHalf }) => {
+            const isRed = value >= redline;
+            const rad = ((rpmToAngle(value) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 83 : 86;
+            return (
+              <line
+                key={`lfa-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 92}
+                y2={100 + Math.sin(rad) * 92}
+                stroke={isRed ? palette.redline : palette.tickMinor}
+                strokeOpacity={isHalf ? 0.75 : 0.45}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
           {majorTicks.map((tick) => {
             const isRed = tick >= redline;
             const rad = ((rpmToAngle(tick) - 90) * Math.PI) / 180;
@@ -475,19 +555,18 @@ export function LfaRingCluster({
 
         <div
           ref={lfaNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: palette.needle,
-            bottom: '50%',
+            color: palette.needle,
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-13 h-13 rounded-full border-2 z-10 flex items-center justify-center"
+          className="absolute w-13 h-13 rounded-full border-2 z-10 flex items-center justify-center needle-cap"
           style={{
-            backgroundColor: palette.needleCapBg,
             borderColor: isRedAlert ? palette.redline : palette.needleCapBorder,
           }}
         >
@@ -498,6 +577,7 @@ export function LfaRingCluster({
             {gear}
           </span>
         </div>
+        <div className="dial-glass" />
         <div
           className="absolute bottom-8 text-[9px] font-mono tracking-widest"
           style={{ color: palette.tickMinor }}
@@ -565,9 +645,9 @@ export function TrackTftCluster({
   const trackAccent = isC7 ? '#facc15' : '#ef4444';
 
   return (
-    <div className="w-full max-w-[640px] 2xl:max-w-[740px] flex flex-col gap-2">
+    <div className="cluster-housing w-full max-w-[640px] 2xl:max-w-[740px] flex flex-col gap-2">
       <div
-        className="flex items-center justify-between gap-1 px-3 py-1.5 rounded-[var(--radius-control)] border"
+        className="flex items-center justify-between gap-1 px-3 py-1.5 rounded-[var(--radius-control)] border shadow-inner"
         style={{ backgroundColor: 'var(--bg-well)', borderColor: 'var(--border-subtle)' }}
       >
         {F1_SHIFT_LEDS.map((led) => {
@@ -583,7 +663,10 @@ export function TrackTftCluster({
             <div
               key={led.idx}
               className={`h-2 flex-1 rounded-[1px] ${flash ? 'animate-pulse' : ''}`}
-              style={{ backgroundColor: active ? color : palette.ledOff }}
+              style={{
+                backgroundColor: active ? color : palette.ledOff,
+                boxShadow: active ? `0 0 6px ${color}` : 'none',
+              }}
             />
           );
         })}

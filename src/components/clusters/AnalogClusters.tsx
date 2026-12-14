@@ -1,6 +1,6 @@
 import React from 'react';
 import { THEME_META } from '../../theme';
-import { useSpringNeedle, type ClusterProps } from './shared';
+import { buildMinorTicks, useSpringNeedle, type ClusterProps } from './shared';
 
 // Dual-dial cluster
 export function DualDialCluster(props: ClusterProps) {
@@ -95,6 +95,8 @@ export function DualDialCluster(props: ClusterProps) {
   const speedTicks = isHellcat
     ? [0, 40, 80, 120, 160, 200, 240, 280, 320]
     : [0, 40, 80, 120, 160, 200, 240, 280];
+  const speedMinorTicks = buildMinorTicks(0, speedMax, 40, 4);
+  const rpmMinorTicks = buildMinorTicks(0, Math.floor(maxRpm / tickStep) * tickStep, tickStep, 4);
 
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
@@ -105,13 +107,30 @@ export function DualDialCluster(props: ClusterProps) {
   const stiShiftLit = isSti && rpm >= redline * 0.9;
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3">
+    <div className="cluster-housing flex flex-wrap items-center justify-center gap-3">
       {/* Left dial */}
       <div
-        className="relative order-1 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative order-1 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center dial-bezel"
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={tickMajor} strokeOpacity="0.18" strokeWidth="0.8" />
+          {speedMinorTicks.map(({ value, isHalf }) => {
+            const rad = (((startAngle + (value / speedMax) * angleRange) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 85 : 88;
+            return (
+              <line
+                key={`sp-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={tickMajor}
+                strokeOpacity={isHalf ? 0.65 : 0.35}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
           {speedTicks.map((s) => {
             const angle = startAngle + (s / speedMax) * angleRange;
             const rad = ((angle - 90) * Math.PI) / 180;
@@ -143,19 +162,20 @@ export function DualDialCluster(props: ClusterProps) {
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: needleColor,
-            bottom: '50%',
+            color: needleColor,
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-7 h-7 rounded-full border-2 z-10"
-          style={{ backgroundColor: palette.needleCapBg, borderColor: ringColor }}
+          className="absolute w-7 h-7 rounded-full border-2 z-10 needle-cap"
+          style={{ borderColor: ringColor }}
         />
+        <div className="dial-glass" />
         <div className="absolute bottom-7 flex flex-col items-center">
           <span
             className="font-mono text-xs font-bold tabular-nums"
@@ -213,7 +233,7 @@ export function DualDialCluster(props: ClusterProps) {
 
       {/* Right dial */}
       <div
-        className="relative order-2 sm:order-3 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative order-2 sm:order-3 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center dial-bezel"
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         {isSti && (
@@ -231,6 +251,24 @@ export function DualDialCluster(props: ClusterProps) {
         )}
 
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={tickMajor} strokeOpacity="0.18" strokeWidth="0.8" />
+          {rpmMinorTicks.map(({ value, isHalf }) => {
+            const isRed = value >= redline;
+            const rad = ((rpmToAngle(value) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 85 : 88;
+            return (
+              <line
+                key={`rpm-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={isRed ? palette.redline : tickMajor}
+                strokeOpacity={isHalf ? 0.65 : 0.35}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
           {majorTicks.map((tick) => {
             const angle = rpmToAngle(tick);
             const isRed = tick >= redline;
@@ -279,6 +317,7 @@ export function DualDialCluster(props: ClusterProps) {
                   cy={100 + Math.sin(rad) * 76}
                   r={2.2}
                   fill={lit ? (seg < 2 ? '#ef4444' : '#f59e0b') : '#29221b'}
+                  style={lit ? { filter: `drop-shadow(0 0 3px ${seg < 2 ? '#ef4444' : '#f59e0b'})` } : undefined}
                 />
               );
             })}
@@ -286,19 +325,20 @@ export function DualDialCluster(props: ClusterProps) {
 
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: needleColor,
-            bottom: '50%',
+            color: needleColor,
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-7 h-7 rounded-full border-2 z-10"
-          style={{ backgroundColor: palette.needleCapBg, borderColor: ringColor }}
+          className="absolute w-7 h-7 rounded-full border-2 z-10 needle-cap"
+          style={{ borderColor: ringColor }}
         />
+        <div className="dial-glass" />
         <div className="absolute bottom-7 flex flex-col items-center">
           <span
             className="font-mono text-xs font-bold tabular-nums"
@@ -346,20 +386,39 @@ export function ThreePodZCluster({
   const speedNeedleRef = useSpringNeedle(speed, 280, 280, 1, startAngle, angleRange, false);
 
   const rpmTicks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000];
+  const rpmMinorTicks = buildMinorTicks(0, 9000, 1000, 4);
   const speedTicks = [0, 40, 80, 120, 160, 200, 240, 280];
+  const speedMinorTicks = buildMinorTicks(0, 280, 40, 4);
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
 
   const shiftAlert = rpm >= redline * 0.92;
 
   return (
-    <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
+    <div className="cluster-housing flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       {/* Left pod: speedometer */}
       <div
-        className="relative order-2 sm:order-1 w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative order-2 sm:order-1 w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center dial-bezel"
         style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={tickColor} strokeOpacity="0.18" strokeWidth="0.8" />
+          {speedMinorTicks.map(({ value, isHalf }) => {
+            const rad = (((startAngle + (value / 280) * angleRange) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 85 : 88;
+            return (
+              <line
+                key={`zs-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={tickColor}
+                strokeOpacity={isHalf ? 0.65 : 0.35}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
           {speedTicks.map((s) => {
             const rad = (((startAngle + (s / 280) * angleRange) - 90) * Math.PI) / 180;
             return (
@@ -390,19 +449,20 @@ export function ThreePodZCluster({
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: zOrange,
-            bottom: '50%',
+            color: zOrange,
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-6 h-6 rounded-full border-2 z-10"
-          style={{ backgroundColor: palette.needleCapBg, borderColor: '#3a3026' }}
+          className="absolute w-6 h-6 rounded-full border-2 z-10 needle-cap"
+          style={{ borderColor: '#3a3026' }}
         />
+        <div className="dial-glass" />
         <span className="absolute bottom-6 text-[10px] font-mono font-bold tabular-nums" style={{ color: zOrange }}>
           {Math.round(speed)} KM/H
         </span>
@@ -411,15 +471,34 @@ export function ThreePodZCluster({
       {/* Center pod: tachometer */}
       <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
         <div
-          className="relative w-52 h-52 sm:w-56 sm:h-56 xl:w-64 xl:h-64 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
+          className="relative w-52 h-52 sm:w-56 sm:h-56 xl:w-64 xl:h-64 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center dial-bezel"
           style={{ backgroundColor: dialBg, borderColor: '#4d3d2e' }}
         >
         <div
           className={`absolute top-3.5 w-3 h-3 rounded-full z-20 ${
             shiftAlert ? 'bg-[#ef4444]' : 'bg-[#2a1d19]'
           }`}
+          style={shiftAlert ? { boxShadow: '0 0 8px #ef4444' } : undefined}
         />
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={tickColor} strokeOpacity="0.18" strokeWidth="0.8" />
+          {rpmMinorTicks.map(({ value, isHalf }) => {
+            const isRed = value >= redline;
+            const rad = ((rpmToAngle(value) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 85 : 88;
+            return (
+              <line
+                key={`zt-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={isRed ? palette.redline : tickColor}
+                strokeOpacity={isHalf ? 0.65 : 0.35}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
           {rpmTicks.map((tick) => {
             const isRed = tick >= redline;
             const rad = ((rpmToAngle(tick) - 90) * Math.PI) / 180;
@@ -458,23 +537,24 @@ export function ThreePodZCluster({
         </svg>
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: zOrange,
-            bottom: '50%',
+            color: zOrange,
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-9 h-9 rounded-full border-2 z-10 flex items-center justify-center"
-          style={{ backgroundColor: palette.needleCapBg, borderColor: '#4d3d2e' }}
+          className="absolute w-9 h-9 rounded-full border-2 z-10 flex items-center justify-center needle-cap"
+          style={{ borderColor: '#4d3d2e' }}
         >
           <span className="font-display text-base font-bold" style={{ color: zOrange }}>
             {gear}
           </span>
         </div>
+        <div className="dial-glass" />
         <div className="absolute bottom-8 flex flex-col items-center">
           <span
             className="font-mono text-xs font-bold tabular-nums"
@@ -542,14 +622,14 @@ export function Stack787BCluster({
   );
 
   const ticks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000];
+  const minorTicks = buildMinorTicks(0, 11000, 1000, 4);
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
 
   return (
     <div
-      className="rounded-[var(--radius-panel)] border-2 p-3 flex flex-wrap sm:flex-nowrap items-center justify-center gap-3.5"
+      className="cluster-carbon rounded-[var(--radius-panel)] border-2 p-3 flex flex-wrap sm:flex-nowrap items-center justify-center gap-3.5"
       style={{
-        backgroundColor: isDyno ? '#e6e8ec' : '#101113',
         borderColor: isDyno ? '#b0b6c2' : '#2c2e33',
       }}
     >
@@ -591,7 +671,7 @@ export function Stack787BCluster({
       {/* Center tachometer */}
       <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
         <div
-          className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center"
+          className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center dial-bezel"
           style={{
             backgroundColor: isDyno ? '#ffffff' : '#070709',
             borderColor: isDyno ? '#9ca3af' : '#3a3d45',
@@ -605,6 +685,24 @@ export function Stack787BCluster({
           SHIFT
         </div>
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={palette.tickMinor} strokeOpacity="0.2" strokeWidth="0.8" />
+          {minorTicks.map(({ value, isHalf }) => {
+            const isRed = value >= redline;
+            const rad = ((rpmToAngle(value) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 85 : 88;
+            return (
+              <line
+                key={`st-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={isRed ? palette.redline : palette.tickMinor}
+                strokeOpacity={isHalf ? 0.65 : 0.35}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
           {ticks.map((tick) => {
             const isRed = tick >= redline;
             const rad = ((rpmToAngle(tick) - 90) * Math.PI) / 180;
@@ -643,23 +741,24 @@ export function Stack787BCluster({
         </svg>
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
+          className="absolute w-1 rounded-t-sm cluster-needle"
           style={{
             backgroundColor: '#ff4d00',
-            bottom: '50%',
+            color: '#ff4d00',
             left: 'calc(50% - 2px)',
             transform: `rotate(${startAngle}deg)`,
             zIndex: 5,
           }}
         />
         <div
-          className="absolute w-9 h-9 rounded-full border-2 z-10 flex items-center justify-center"
-          style={{ backgroundColor: palette.needleCapBg, borderColor: palette.needleCapBorder }}
+          className="absolute w-9 h-9 rounded-full border-2 z-10 flex items-center justify-center needle-cap"
+          style={{ borderColor: palette.needleCapBorder }}
         >
           <span className="text-[8px] font-bold tracking-wider text-[var(--text-muted)]">
             STACK
           </span>
         </div>
+        <div className="dial-glass" />
         <div
           className="absolute bottom-7 px-2 py-0.5 rounded-[2px] border font-mono text-[10px] font-bold tabular-nums"
           style={{
