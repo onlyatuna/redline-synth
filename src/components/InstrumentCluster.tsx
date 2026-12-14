@@ -16,27 +16,67 @@ import { CLUSTER_NAME_MAP, type ClusterProps } from './clusters/shared';
 export { CLUSTER_NAME_MAP };
 
 export function InstrumentCluster(props: ClusterProps) {
+  const isPowerOn = props.isPowerOn ?? true;
+  const gaugeSweep = props.gaugeSweep ?? 0;
+
+  const maxSpeed =
+    props.engineId === 'W-Engine'
+      ? 500
+      : props.engineId === 'V8-Supercharged'
+        ? 320
+        : 280;
+
+  const displayProps: ClusterProps =
+    gaugeSweep > 0
+      ? {
+          ...props,
+          rpm: Math.max(props.rpm, gaugeSweep * (props.redline + 1200)),
+          speed: Math.max(props.speed, gaugeSweep * maxSpeed),
+          boostBar: Math.max(props.boostBar, gaugeSweep * 1.65),
+          isFuelCut: props.isFuelCut || gaugeSweep > 0.72,
+        }
+      : props;
+
+  let clusterEl: React.ReactElement;
   switch (props.engineId) {
     case 'V8-FlatPlane':
     case 'V12':
-      return <FerrariTwinTftCluster {...props} />;
+      clusterEl = <FerrariTwinTftCluster {...displayProps} />;
+      break;
     case 'W-Engine':
-      return <Chiron500Cluster {...props} />;
+      clusterEl = <Chiron500Cluster {...displayProps} />;
+      break;
     case 'V10':
-      return <LfaRingCluster {...props} />;
+      clusterEl = <LfaRingCluster {...displayProps} />;
+      break;
     case 'V4':
     case 'V8-CrossPlane':
-      return <TrackTftCluster {...props} />;
+      clusterEl = <TrackTftCluster {...displayProps} />;
+      break;
     case 'V6':
-      return <ThreePodZCluster {...props} />;
+      clusterEl = <ThreePodZCluster {...displayProps} />;
+      break;
     case 'Rotary-4':
-      return <Stack787BCluster {...props} />;
+      clusterEl = <Stack787BCluster {...displayProps} />;
+      break;
     case 'Inline-3':
-      return <GrYarisTftCluster {...props} />;
+      clusterEl = <GrYarisTftCluster {...displayProps} />;
+      break;
     case 'Boxer-4':
     case 'Inline-6':
     case 'V8-Supercharged':
     default:
-      return <DualDialCluster {...props} />;
+      clusterEl = <DualDialCluster {...displayProps} />;
+      break;
   }
+
+  return (
+    <div
+      className={`transition-all duration-300 ${
+        isPowerOn ? 'opacity-100 brightness-100 saturate-100' : 'opacity-35 brightness-50 saturate-0'
+      }`}
+    >
+      {clusterEl}
+    </div>
+  );
 }

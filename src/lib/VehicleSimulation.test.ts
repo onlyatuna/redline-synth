@@ -111,6 +111,35 @@ describe('VehicleSimulation', () => {
     const res = stepSeconds(sim, 1.0, IDLE_INPUT);
     expect(res.stalled).toBe(true);
     expect(sim.isStarted).toBe(false);
+    expect(sim.isIgnitionOn).toBe(true);
+    expect(sim.getIgnitionStage()).toBe('IGN ON');
+  });
+
+  it('runs ignition-on gauge sweep before engine start and returns to OFF on turnIgnitionOff', () => {
+    const sim = new VehicleSimulation();
+    expect(sim.getIgnitionStage()).toBe('OFF');
+    expect(sim.getTelemetry().gaugeSweep).toBe(0);
+
+    sim.turnIgnitionOn();
+    expect(sim.getIgnitionStage()).toBe('IGN ON');
+    expect(sim.isStarted).toBe(false);
+
+    const midSweep = stepSeconds(sim, 0.5);
+    expect(midSweep.lastResult.telemetry.gaugeSweep).toBeGreaterThan(0.8);
+
+    const afterSweep = stepSeconds(sim, 0.65);
+    expect(afterSweep.lastResult.telemetry.gaugeSweep).toBe(0);
+    expect(afterSweep.lastResult.telemetry.ignitionStage).toBe('IGN ON');
+
+    sim.startEngine();
+    expect(sim.getIgnitionStage()).toBe('CRANKING');
+    stepSeconds(sim, 0.85);
+    expect(sim.getIgnitionStage()).toBe('COLD START');
+
+    sim.turnIgnitionOff();
+    expect(sim.getIgnitionStage()).toBe('OFF');
+    expect(sim.isIgnitionOn).toBe(false);
+    expect(sim.isStarted).toBe(false);
   });
 
   it('builds supercharger boost under throttle and drops off throttle for V8-Supercharged', () => {

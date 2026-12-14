@@ -15,6 +15,8 @@ export interface ClusterProps {
   gForce: number;
   aspirationTag: string;
   theme: ClusterTheme;
+  isPowerOn?: boolean;
+  gaugeSweep?: number;
 }
 
 export const CLUSTER_NAME_MAP: Record<string, string> = {

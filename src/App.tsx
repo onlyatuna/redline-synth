@@ -50,6 +50,8 @@ export default function App() {
   const [rpm, setRpm] = useState(0);
   const [boostBar, setBoostBar] = useState(0);
   const [isFuelCut, setIsFuelCut] = useState(false);
+  const [isIgnitionOn, setIsIgnitionOn] = useState(false);
+  const [gaugeSweep, setGaugeSweep] = useState(0);
   const [isStarted, setIsStarted] = useState(false);
   const [ignitionStage, setIgnitionStage] = useState<IgnitionStage>('OFF');
 
@@ -198,42 +200,55 @@ export default function App() {
   );
 
   const toggleEngine = useCallback(() => {
+    const sim = simRef.current!;
+    if (sim.isStarted) {
+      audioRef.current?.stop();
+      sim.turnIgnitionOff();
+      setIsStarted(false);
+      setIsIgnitionOn(false);
+      setIgnitionStage('OFF');
+      setGaugeSweep(0);
+      return;
+    }
+
+    const brakeHeld = keys.current.s || sim.getTelemetry().brake > 0.2;
+    if (!sim.isIgnitionOn && !brakeHeld) {
+      sim.turnIgnitionOn();
+      setIsIgnitionOn(true);
+      setIgnitionStage('IGN ON');
+      return;
+    }
+
     if (!audioRef.current) {
       audioRef.current = new EngineAudio();
     }
-    const sim = simRef.current!;
-    if (sim.isStarted) {
-      audioRef.current.stop();
-      sim.stopEngine();
-      setIsStarted(false);
-      setIgnitionStage('OFF');
-    } else {
-      setAudioError(null);
-      const cfg = ENGINES[sim.engineId];
-      const { space: s, exhaustOpen: eo, reverbMix: rm, turboGain: tg, masterVolume: mv } =
-        audioSettingsRef.current;
-      audioRef.current.setSpace(s);
-      audioRef.current.setTuning({
-        exhaustOpen: eo,
-        reverbMix: rm,
-        turboGain: tg,
-        masterVolume: mv,
-      });
-      audioRef.current.start(cfg).then((ok) => {
-        if (!ok) {
-          sim.stopEngine();
-          const t = sim.getTelemetry();
-          setRpm(t.rpm);
-          setIsStarted(false);
-          setIgnitionStage('OFF');
-          setAudioError('Audio engine failed to initialize. Check browser audio permissions or AudioWorklet support.');
-        }
-      });
-      sim.startEngine();
-      setRpm(280);
-      setIsStarted(true);
-      setIgnitionStage('CRANKING');
-    }
+    setAudioError(null);
+    const cfg = ENGINES[sim.engineId];
+    const { space: s, exhaustOpen: eo, reverbMix: rm, turboGain: tg, masterVolume: mv } =
+      audioSettingsRef.current;
+    audioRef.current.setSpace(s);
+    audioRef.current.setTuning({
+      exhaustOpen: eo,
+      reverbMix: rm,
+      turboGain: tg,
+      masterVolume: mv,
+    });
+    audioRef.current.start(cfg).then((ok) => {
+      if (!ok) {
+        sim.stopEngine();
+        const t = sim.getTelemetry();
+        setRpm(t.rpm);
+        setIsStarted(false);
+        setIsIgnitionOn(t.isIgnitionOn);
+        setIgnitionStage(t.ignitionStage);
+        setAudioError('Audio engine failed to initialize. Check browser audio permissions or AudioWorklet support.');
+      }
+    });
+    sim.startEngine();
+    setRpm(280);
+    setIsIgnitionOn(true);
+    setIsStarted(true);
+    setIgnitionStage('CRANKING');
   }, []);
 
   // Keyboard input
@@ -266,6 +281,15 @@ export default function App() {
       }
       if (e.code === 'Space') {
         toggleEngine();
+      }
+      if (e.key === 'Escape') {
+        const sim = simRef.current!;
+        if (sim.isIgnitionOn && !sim.isStarted) {
+          sim.turnIgnitionOff();
+          setIsIgnitionOn(false);
+          setIgnitionStage('OFF');
+          setGaugeSweep(0);
+        }
       }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -407,6 +431,7 @@ export default function App() {
     }
     if (res.events.stalled) {
       setIsStarted(false);
+      setIgnitionStage('IGN ON');
       audioRef.current?.stop();
     }
 
@@ -449,6 +474,8 @@ export default function App() {
       setExhaustTempC(t.exhaustTempC);
       setIsLaunchControl(t.isLaunchControl);
       setIsWheelspin(t.isWheelspin);
+      setIsIgnitionOn(t.isIgnitionOn);
+      setGaugeSweep(t.gaugeSweep);
       setIgnitionStage(t.ignitionStage);
     }
 
@@ -687,23 +714,33 @@ export default function App() {
               <div className="flex flex-col items-center gap-1.5">
                 <button
                   type="button"
-                  aria-pressed={isStarted}
+                  aria-pressed={isStarted || isIgnitionOn}
                   onClick={toggleEngine}
-                  title="Start / Stop Engine (Space)"
+                  title="Tap: Ignition ON -> Start (Hold Brake: Direct Start) [Space]"
                   className={`w-16 h-16 rounded-full flex flex-col items-center justify-center transition-colors cursor-pointer border-2 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none ${
-                    isStarted
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--border-strong)]'
-                      : 'bg-[var(--bg-well)] text-[var(--danger)] border-[var(--danger)]/70 hover:border-[var(--danger)]'
+                    ignitionStage === 'CRANKING'
+                      ? 'bg-[var(--accent)]/85 text-[var(--accent-fg)] border-[var(--accent)] animate-pulse'
+                      : isStarted
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--border-strong)]'
+                        : isIgnitionOn
+                          ? 'bg-[var(--bg-well)] text-[var(--warn)] border-[var(--warn)] animate-pulse'
+                          : 'bg-[var(--bg-well)] text-[var(--danger)] border-[var(--danger)]/70 hover:border-[var(--danger)]'
                   }`}
                 >
-                  <Power size={20} strokeWidth={isStarted ? 2.75 : 2.25} />
+                  <Power size={20} strokeWidth={isStarted || isIgnitionOn ? 2.75 : 2.25} />
                   <span className="text-[8px] font-bold tracking-widest mt-0.5">
-                    {isStarted ? 'STOP' : 'START'}
+                    {ignitionStage === 'CRANKING'
+                      ? 'CRANK'
+                      : isStarted
+                        ? 'STOP'
+                        : isIgnitionOn
+                          ? 'START'
+                          : 'IGN'}
                   </span>
                 </button>
                 <span
                   className={`text-[10px] font-bold tracking-wider ${
-                    ignitionStage === 'COLD START'
+                    ignitionStage === 'COLD START' || ignitionStage === 'IGN ON'
                       ? 'text-[var(--warn)]'
                       : ignitionStage === 'CRANKING'
                         ? 'text-[var(--accent)]'
@@ -739,6 +776,8 @@ export default function App() {
                 gForce={gForce}
                 aspirationTag={aspirationTag}
                 theme={clusterTheme}
+                isPowerOn={isIgnitionOn || isStarted}
+                gaugeSweep={gaugeSweep}
               />
             </div>
 
@@ -810,7 +849,7 @@ export default function App() {
             <kbd className="px-1.5 py-0.5 rounded-[var(--radius-control)] bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[10px]">
               SPACE
             </kbd>
-            Start
+            Ign / Start
           </span>
           <span className="flex items-center gap-1.5">
             <kbd className="px-1.5 py-0.5 rounded-[var(--radius-control)] bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[10px]">

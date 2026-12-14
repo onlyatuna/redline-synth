@@ -9,7 +9,7 @@ import {
   mapThrottleResponse,
 } from '../utils/transmission';
 
-export type IgnitionStage = 'OFF' | 'CRANKING' | 'COLD START' | 'RUNNING';
+export type IgnitionStage = 'OFF' | 'IGN ON' | 'CRANKING' | 'COLD START' | 'RUNNING';
 
 export interface SimInput {
   keyThrottle: boolean;
@@ -37,6 +37,8 @@ export interface SimTelemetry {
   isLaunchControl: boolean;
   isWheelspin: boolean;
   ignitionStage: IgnitionStage;
+  isIgnitionOn: boolean;
+  gaugeSweep: number;
   gear: string;
   isStarted: boolean;
 }
@@ -71,6 +73,7 @@ export function getEngineGears(engineId: string): string[] {
 export class VehicleSimulation {
   engineId = 'V8-CrossPlane';
   gear = 'N';
+  isIgnitionOn = false;
   isStarted = false;
   autoClutch = true;
   autoTransmission = true;
@@ -86,6 +89,7 @@ export class VehicleSimulation {
   private starterTimer = 0;
   private startupFlareTimer = 0;
   private coldStartTimer = 0;
+  private sweepTimer = 0;
   private wasLocked = false;
 
   private isShifting = false;
@@ -112,7 +116,24 @@ export class VehicleSimulation {
   private time0to200: number | null = null;
   private isLaunchControl = false;
 
+  turnIgnitionOn(): void {
+    if (!this.isIgnitionOn && !this.isStarted) {
+      this.isIgnitionOn = true;
+      this.sweepTimer = 1.05;
+    }
+  }
+
+  turnIgnitionOff(): void {
+    this.isIgnitionOn = false;
+    this.sweepTimer = 0;
+    this.stopEngine();
+  }
+
   startEngine(): void {
+    if (!this.isIgnitionOn) {
+      this.isIgnitionOn = true;
+      this.sweepTimer = 1.05;
+    }
     this.starterTimer = 0.75;
     this.startupFlareTimer = 0;
     this.coldStartTimer = 0;
@@ -238,10 +259,23 @@ export class VehicleSimulation {
   }
 
   getIgnitionStage(): IgnitionStage {
-    if (!this.isStarted) return 'OFF';
+    if (!this.isIgnitionOn && !this.isStarted) return 'OFF';
+    if (this.isIgnitionOn && !this.isStarted) return 'IGN ON';
     if (this.starterTimer > 0) return 'CRANKING';
     if (this.coldStartTimer > 0.3) return 'COLD START';
     return 'RUNNING';
+  }
+
+  private getGaugeSweep(): number {
+    if (this.sweepTimer <= 0) return 0;
+    const elapsed = 1.05 - this.sweepTimer;
+    if (elapsed < 0.48) {
+      const p = elapsed / 0.48;
+      return 1 - Math.pow(1 - p, 2);
+    }
+    if (elapsed < 0.58) return 1;
+    const p = Math.min(1, (elapsed - 0.58) / 0.47);
+    return 0.5 * (1 + Math.cos(Math.PI * p));
   }
 
   getTelemetry(): SimTelemetry {
@@ -260,6 +294,8 @@ export class VehicleSimulation {
       isLaunchControl: this.isLaunchControl,
       isWheelspin: this.tireSlip > 0.08,
       ignitionStage: this.getIgnitionStage(),
+      isIgnitionOn: this.isIgnitionOn,
+      gaugeSweep: this.getGaugeSweep(),
       gear: this.gear,
       isStarted: this.isStarted,
     };
@@ -270,6 +306,10 @@ export class VehicleSimulation {
     const events: SimEvents = { hapticPulses: [] };
     const activeProfile = DRIVE_MODES[this.driveMode];
     const deadzone = 0.05;
+
+    if (this.sweepTimer > 0) {
+      this.sweepTimer = Math.max(0, this.sweepTimer - dt);
+    }
 
     // Input ramping
     if (input.keyThrottle) {
