@@ -139,7 +139,7 @@ export function FerrariTwinTftCluster({
 
           <div
             ref={rpmNeedleRef}
-            className="absolute w-1.5 h-[42%] origin-bottom rounded-t-sm"
+            className="absolute w-1.5 h-[42%] origin-bottom rounded-t-sm cluster-needle"
             style={{
               backgroundColor: needleColor,
               bottom: '50%',
@@ -292,7 +292,7 @@ export function Chiron500Cluster({
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: '#38bdf8',
             bottom: '50%',
@@ -391,9 +391,9 @@ export function LfaRingCluster({
   const activeSweepLen = (Math.min(Math.max(rpm, 0), maxRpm) / maxRpm) * (sweepCirc * 0.75);
 
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       <div
-        className="hidden sm:flex flex-col justify-between w-36 h-48 xl:w-44 xl:h-56 2xl:w-48 2xl:h-60 rounded-[var(--radius-panel)] border p-3"
+        className="flex order-2 sm:order-1 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
         style={{ backgroundColor: 'var(--bg-well)', borderColor: 'var(--border-subtle)' }}
       >
         <div>
@@ -414,13 +414,14 @@ export function LfaRingCluster({
         </div>
       </div>
 
-      <div
-        className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100"
-        style={{
-          backgroundColor: palette.dialBg,
-          borderColor: isRedAlert ? palette.redline : palette.dialRing,
-        }}
-      >
+      <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
+        <div
+          className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100"
+          style={{
+            backgroundColor: palette.dialBg,
+            borderColor: isRedAlert ? palette.redline : palette.dialRing,
+          }}
+        >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
           <circle
             cx="100"
@@ -474,7 +475,7 @@ export function LfaRingCluster({
 
         <div
           ref={lfaNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: palette.needle,
             bottom: '50%',
@@ -503,10 +504,11 @@ export function LfaRingCluster({
         >
           LFA · 1LR-GUE
         </div>
+        </div>
       </div>
 
       <div
-        className="hidden sm:flex flex-col justify-between w-36 h-48 xl:w-44 xl:h-56 2xl:w-48 2xl:h-60 rounded-[var(--radius-panel)] border p-3"
+        className="flex order-3 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
         style={{ backgroundColor: 'var(--bg-well)', borderColor: 'var(--border-subtle)' }}
       >
         <div>

@@ -108,7 +108,7 @@ export function DualDialCluster(props: ClusterProps) {
     <div className="flex flex-wrap items-center justify-center gap-3">
       {/* Left dial */}
       <div
-        className="relative w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative order-1 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
@@ -143,7 +143,7 @@ export function DualDialCluster(props: ClusterProps) {
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: needleColor,
             bottom: '50%',
@@ -171,14 +171,14 @@ export function DualDialCluster(props: ClusterProps) {
 
       {/* Center info display */}
       <div
-        className="w-32 h-48 xl:w-36 xl:h-52 2xl:w-40 2xl:h-56 rounded-[var(--radius-panel)] border p-2.5 flex flex-col justify-between items-center text-center"
+        className="order-3 sm:order-2 w-full sm:w-32 sm:h-48 xl:w-36 xl:h-52 2xl:w-40 2xl:h-56 rounded-[var(--radius-panel)] border p-2.5 flex flex-row sm:flex-col justify-between items-center text-center gap-3 sm:gap-0"
         style={{
           backgroundColor: 'var(--bg-well)',
           borderColor: ringColor,
         }}
       >
         <div
-          className="text-[9px] font-bold tracking-widest uppercase w-full pb-1 border-b border-[var(--border-subtle)]"
+          className="text-[9px] font-bold tracking-widest uppercase sm:w-full sm:pb-1 sm:border-b border-[var(--border-subtle)]"
           style={{ color: isE46 ? '#ff841f' : needleColor }}
         >
           {isE46 ? 'M3 · S54' : isSti ? 'STI · DCCD' : isHellcat ? 'SRT · HEMI' : 'GR-FOUR'}
@@ -195,22 +195,14 @@ export function DualDialCluster(props: ClusterProps) {
         </div>
 
         {isTurbo ? (
-          <div className="w-full pt-1 border-t border-[var(--border-subtle)]">
+          <div className="sm:w-full sm:pt-1 sm:border-t border-[var(--border-subtle)]">
             <div className="text-[8px] text-[var(--text-muted)]">BOOST</div>
             <div className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
               {boostBar.toFixed(2)} BAR
             </div>
           </div>
-        ) : isHellcat ? (
-          <div className="w-full pt-1 border-t border-[var(--border-subtle)]">
-            <div className="text-[8px] text-[var(--text-muted)]">ACCEL</div>
-            <div className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
-              {gForce >= 0 ? '+' : ''}
-              {gForce.toFixed(2)}G
-            </div>
-          </div>
         ) : (
-          <div className="w-full pt-1 border-t border-[var(--border-subtle)]">
+          <div className="sm:w-full sm:pt-1 sm:border-t border-[var(--border-subtle)]">
             <div className="text-[8px] text-[var(--text-muted)]">EGT</div>
             <div className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
               {Math.round(exhaustTempC)}°C
@@ -221,13 +213,17 @@ export function DualDialCluster(props: ClusterProps) {
 
       {/* Right dial */}
       <div
-        className="relative w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative order-2 sm:order-3 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         {isSti && (
           <div
             className={`absolute top-3 px-1.5 py-0.5 rounded-[2px] text-[8px] font-bold tracking-widest z-20 ${
-              stiShiftLit ? 'bg-[#e11d48] text-white' : 'bg-[#2a151a] text-[#6e3a46]'
+              stiShiftLit
+                ? 'bg-[#e11d48] text-white'
+                : isDyno
+                  ? 'bg-[#e5e7eb] text-[#9ca3af]'
+                  : 'bg-[#2a151a] text-[#6e3a46]'
             }`}
           >
             REV
@@ -290,7 +286,7 @@ export function DualDialCluster(props: ClusterProps) {
 
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: needleColor,
             bottom: '50%',
@@ -357,10 +353,10 @@ export function ThreePodZCluster({
   const shiftAlert = rpm >= redline * 0.92;
 
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       {/* Left pod: speedometer */}
       <div
-        className="relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative order-2 sm:order-1 w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
@@ -394,7 +390,7 @@ export function ThreePodZCluster({
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: zOrange,
             bottom: '50%',
@@ -413,10 +409,11 @@ export function ThreePodZCluster({
       </div>
 
       {/* Center pod: tachometer */}
-      <div
-        className="relative w-52 h-52 sm:w-56 sm:h-56 xl:w-64 xl:h-64 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
-        style={{ backgroundColor: dialBg, borderColor: '#4d3d2e' }}
-      >
+      <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
+        <div
+          className="relative w-52 h-52 sm:w-56 sm:h-56 xl:w-64 xl:h-64 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
+          style={{ backgroundColor: dialBg, borderColor: '#4d3d2e' }}
+        >
         <div
           className={`absolute top-3.5 w-3 h-3 rounded-full z-20 ${
             shiftAlert ? 'bg-[#ef4444]' : 'bg-[#2a1d19]'
@@ -461,7 +458,7 @@ export function ThreePodZCluster({
         </svg>
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: zOrange,
             bottom: '50%',
@@ -487,18 +484,23 @@ export function ThreePodZCluster({
           </span>
           <span className="text-[8px] font-mono text-[var(--text-muted)]">350Z · VQ35</span>
         </div>
+        </div>
       </div>
 
       {/* Right pod: info display */}
       <div
-        className="hidden sm:flex relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-52 2xl:h-52 rounded-full border-4 flex-col items-center justify-center gap-1.5 text-center"
-        style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
+        className="flex order-3 relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-52 2xl:h-52 rounded-full border-4 flex-col items-center justify-center gap-1.5 text-center"
+        style={{ backgroundColor: dialBg, borderColor: isDyno ? '#c5c9d1' : '#3a3026' }}
       >
         <span className="text-[8px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
           Z-INFO
         </span>
-        <div className="px-3 py-1 rounded-[3px] border border-[#3a3026] bg-[#1a140e]">
-          <div className="text-[8px] text-[#a37d5c]">GEAR</div>
+        <div
+          className={`px-3 py-1 rounded-[3px] border ${
+            isDyno ? 'border-[#c5c9d1] bg-[#e8eaee]' : 'border-[#3a3026] bg-[#1a140e]'
+          }`}
+        >
+          <div className={`text-[8px] ${isDyno ? 'text-[#646b7a]' : 'text-[#a37d5c]'}`}>GEAR</div>
           <div className="font-display text-2xl font-bold leading-none" style={{ color: zOrange }}>
             {gear}
           </div>
@@ -545,16 +547,16 @@ export function Stack787BCluster({
 
   return (
     <div
-      className="rounded-[var(--radius-panel)] border-2 p-3 flex items-center gap-3.5"
+      className="rounded-[var(--radius-panel)] border-2 p-3 flex flex-wrap sm:flex-nowrap items-center justify-center gap-3.5"
       style={{
         backgroundColor: isDyno ? '#e6e8ec' : '#101113',
         borderColor: isDyno ? '#b0b6c2' : '#2c2e33',
       }}
     >
       {/* Left auxiliary gauges */}
-      <div className="hidden sm:flex flex-col gap-2">
+      <div className="flex order-2 sm:order-1 flex-row sm:flex-col gap-2">
         <div
-          className="w-28 h-28 xl:w-32 xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
+          className="w-20 h-20 sm:w-28 sm:h-28 xl:w-30 xl:h-30 2xl:w-32 2xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
           style={{
             backgroundColor: isDyno ? '#f8f9fa' : '#09090b',
             borderColor: palette.dialRing,
@@ -567,7 +569,7 @@ export function Stack787BCluster({
           <span className="text-[8px] font-mono text-[var(--text-muted)]">KM/H</span>
         </div>
         <div
-          className="w-28 h-28 xl:w-32 xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
+          className="w-20 h-20 sm:w-28 sm:h-28 xl:w-30 xl:h-30 2xl:w-32 2xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
           style={{
             backgroundColor: isDyno ? '#f8f9fa' : '#09090b',
             borderColor: palette.dialRing,
@@ -587,13 +589,14 @@ export function Stack787BCluster({
       </div>
 
       {/* Center tachometer */}
-      <div
-        className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center"
-        style={{
-          backgroundColor: isDyno ? '#ffffff' : '#070709',
-          borderColor: isDyno ? '#9ca3af' : '#3a3d45',
-        }}
-      >
+      <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
+        <div
+          className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center"
+          style={{
+            backgroundColor: isDyno ? '#ffffff' : '#070709',
+            borderColor: isDyno ? '#9ca3af' : '#3a3d45',
+          }}
+        >
         <div
           className={`absolute top-3 px-2 py-0.5 rounded-[2px] text-[8px] font-bold tracking-widest z-20 ${
             rpm >= redline * 0.9 ? 'bg-[#ef4444] text-white' : 'bg-[#1f2024] text-[#52525b]'
@@ -640,7 +643,7 @@ export function Stack787BCluster({
         </svg>
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm cluster-needle"
           style={{
             backgroundColor: '#ff4d00',
             bottom: '50%',
@@ -667,12 +670,13 @@ export function Stack787BCluster({
         >
           {Math.floor(rpm).toString().padStart(4, '0')} RPM
         </div>
+        </div>
       </div>
 
       {/* Right auxiliary gauges */}
-      <div className="hidden sm:flex flex-col gap-2">
+      <div className="flex order-3 flex-row sm:flex-col gap-2">
         <div
-          className="w-28 h-28 xl:w-32 xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
+          className="w-20 h-20 sm:w-28 sm:h-28 xl:w-30 xl:h-30 2xl:w-32 2xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
           style={{
             backgroundColor: isDyno ? '#f8f9fa' : '#09090b',
             borderColor: palette.dialRing,
@@ -688,7 +692,7 @@ export function Stack787BCluster({
           <span className="text-[8px] font-mono text-[var(--text-muted)]">LE MANS</span>
         </div>
         <div
-          className="w-28 h-28 xl:w-32 xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
+          className="w-20 h-20 sm:w-28 sm:h-28 xl:w-30 xl:h-30 2xl:w-32 2xl:h-32 rounded-full border-2 flex flex-col items-center justify-center text-center"
           style={{
             backgroundColor: isDyno ? '#f8f9fa' : '#09090b',
             borderColor: palette.dialRing,
