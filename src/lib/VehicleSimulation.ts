@@ -221,10 +221,12 @@ export class VehicleSimulation {
     const profile = DRIVE_MODES[this.driveMode];
     const engine = ENGINES[this.engineId];
 
+    const shiftScale =
+      engine.transmissionType === 'dct' ? 0.5 : engine.transmissionType === 'amt' ? 0.85 : 1.0;
     this.shiftDirection = direction;
     this.isShifting = true;
     this.shiftTimer =
-      direction > 0 ? profile.upshiftDurationSec : profile.downshiftDurationSec;
+      (direction > 0 ? profile.upshiftDurationSec : profile.downshiftDurationSec) * shiftScale;
 
     let upshiftBrap: number | undefined;
     if (
@@ -309,7 +311,7 @@ export class VehicleSimulation {
       throttle: this.throttle,
       brake: this.brake,
       clutch: this.clutch,
-      boostBar: this.boost * 1.65,
+      boostBar: this.boost * (ENGINES[this.engineId].maxBoostBar ?? 1.65),
       isFuelCut: this.isFuelCut,
       time0to100: this.time0to100,
       time0to200: this.time0to200,
@@ -403,11 +405,11 @@ export class VehicleSimulation {
       this.shiftTimer -= dt;
     }
 
-    const WHEEL_RADIUS = 0.33;
+    const wheelRadius = engine.wheelRadiusM || 0.33;
     let gearRatio = gearIdx > 0 ? engine.gears[currentGear] : 0;
     let totalRatio = gearIdx > 0 ? gearRatio * engine.finalDrive : 1;
     const drivetrainRpm =
-      gearIdx > 0 ? (this.virtualSpeed * totalRatio * 30) / (Math.PI * WHEEL_RADIUS) : 0;
+      gearIdx > 0 ? (this.virtualSpeed * totalRatio * 30) / (Math.PI * wheelRadius) : 0;
 
     // Automatic transmission
     if (this.autoTransmission && this.isStarted && !starterStillActive && !this.isShifting) {
@@ -543,7 +545,7 @@ export class VehicleSimulation {
           : finalThrottleInput * Math.min(1, rpmRatio * 1.45);
         boostBuildSpeed = this.engineId === 'W-Engine' ? 1.8 : 4.2;
       } else if (engine.supercharged) {
-        targetBoost = finalThrottleInput * Math.min(0.65, 0.18 + rpmRatio * 0.55);
+        targetBoost = finalThrottleInput * Math.min(1, 0.25 + rpmRatio * 0.85);
         boostBuildSpeed = 14.0;
       }
     }
@@ -562,7 +564,7 @@ export class VehicleSimulation {
         }
       } else if (this.shiftDirection === -1 && activeProfile.autoBlipEnabled && gearIdx > 0) {
         const targetRatio = engine.gears[currentGear] * engine.finalDrive;
-        const targetRpm = (this.virtualSpeed * targetRatio * 30) / (Math.PI * WHEEL_RADIUS);
+        const targetRpm = (this.virtualSpeed * targetRatio * 30) / (Math.PI * wheelRadius);
         autoThrottleOverride = computeClosedLoopBlipThrottle(
           currentRpm,
           targetRpm,
@@ -662,7 +664,7 @@ export class VehicleSimulation {
     const baseInertia = (engine.inertia + compressionInertia) * 1.4;
     const effectiveEngineInertia = gearIdx > 0 ? baseInertia * 1.15 : baseInertia;
     const drivetrainInertia =
-      gearIdx > 0 ? VEHICLE_MASS * Math.pow(WHEEL_RADIUS / totalRatio, 2) : 0.1;
+      gearIdx > 0 ? VEHICLE_MASS * Math.pow(wheelRadius / totalRatio, 2) : 0.1;
 
     const deltaRpm = currentRpm - drivetrainRpm;
 
@@ -688,7 +690,7 @@ export class VehicleSimulation {
     let isSpinning = false;
     let spinSlipTarget = 0;
     if (!this.tcsEnabled && clutchEngagement > 0.8 && gearIdx > 0 && engineTorque > 0) {
-      const rawWheelForce = (engineTorque * engine.drivetrainEfficiency * totalRatio) / WHEEL_RADIUS;
+      const rawWheelForce = (engineTorque * engine.drivetrainEfficiency * totalRatio) / wheelRadius;
       const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
       if (rawWheelForce > maxTractionForce * 1.02) {
         isSpinning = true;
@@ -705,17 +707,17 @@ export class VehicleSimulation {
     if (isLocked) {
       const effectiveEngineTorque =
         engineTorque > 0 ? engineTorque * engine.drivetrainEfficiency : engineTorque;
-      const rawTractionForce = (effectiveEngineTorque * totalRatio) / WHEEL_RADIUS;
+      const rawTractionForce = (effectiveEngineTorque * totalRatio) / wheelRadius;
       const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
       const tractionForce = Math.min(rawTractionForce, maxTractionForce);
       const netForce = tractionForce - roadLoadForceN;
 
       const effectiveMass =
-        VEHICLE_MASS + effectiveEngineInertia * Math.pow(totalRatio / WHEEL_RADIUS, 2);
+        VEHICLE_MASS + effectiveEngineInertia * Math.pow(totalRatio / wheelRadius, 2);
       const linearAccel = netForce / effectiveMass;
 
       this.virtualSpeed = Math.max(0, this.virtualSpeed + linearAccel * dt);
-      currentRpm = (this.virtualSpeed * 30 * totalRatio) / (Math.PI * WHEEL_RADIUS);
+      currentRpm = (this.virtualSpeed * 30 * totalRatio) / (Math.PI * wheelRadius);
 
       torqueTransferred = engineTorque;
       this.torqueTransferred = torqueTransferred;
@@ -737,7 +739,7 @@ export class VehicleSimulation {
       this.virtualSpeed = Math.max(0, this.virtualSpeed + (netForce / VEHICLE_MASS) * dt);
 
       const tractionTorqueAtCrank =
-        (maxTractionForce * WHEEL_RADIUS) / (totalRatio * engine.drivetrainEfficiency);
+        (maxTractionForce * wheelRadius) / (totalRatio * engine.drivetrainEfficiency);
       torqueTransferred = tractionTorqueAtCrank * 0.92;
       this.torqueTransferred = torqueTransferred;
 
@@ -752,7 +754,7 @@ export class VehicleSimulation {
       let subSpeed = this.virtualSpeed;
 
       for (let i = 0; i < subSteps; i++) {
-        const subDtRpm = gearIdx > 0 ? (subSpeed * 30 * totalRatio) / (Math.PI * WHEEL_RADIUS) : 0;
+        const subDtRpm = gearIdx > 0 ? (subSpeed * 30 * totalRatio) / (Math.PI * wheelRadius) : 0;
         const subDelta = subRpm - subDtRpm;
         const subSlipFactor = Math.max(-1, Math.min(1, subDelta / 280));
         const subTorque = subSlipFactor * clutchCapacity;
@@ -773,20 +775,20 @@ export class VehicleSimulation {
         let nextSpeed = subSpeed;
 
         if (gearIdx > 0) {
-          const roadLoadTorque = (roadLoadForceN * WHEEL_RADIUS) / totalRatio;
+          const roadLoadTorque = (roadLoadForceN * wheelRadius) / totalRatio;
           const maxTractionTorque =
-            (VEHICLE_MASS * 9.81 * engine.maxTractionG * WHEEL_RADIUS) / totalRatio;
+            (VEHICLE_MASS * 9.81 * engine.maxTractionG * wheelRadius) / totalRatio;
           const effectiveDriveTorque = Math.min(
             subTorque > 0 ? subTorque * engine.drivetrainEfficiency : subTorque,
             maxTractionTorque
           );
           const drivetrainAcc = (effectiveDriveTorque - roadLoadTorque) / drivetrainInertia;
-          nextSpeed = Math.max(0, subSpeed + drivetrainAcc * (WHEEL_RADIUS / totalRatio) * subDt);
+          nextSpeed = Math.max(0, subSpeed + drivetrainAcc * (wheelRadius / totalRatio) * subDt);
         } else {
           nextSpeed = Math.max(0, subSpeed - (roadLoadForceN / VEHICLE_MASS) * subDt);
         }
 
-        const nextDtRpm = gearIdx > 0 ? (nextSpeed * 30 * totalRatio) / (Math.PI * WHEEL_RADIUS) : 0;
+        const nextDtRpm = gearIdx > 0 ? (nextSpeed * 30 * totalRatio) / (Math.PI * wheelRadius) : 0;
         if (
           !starterStillActive &&
           gearIdx > 0 &&

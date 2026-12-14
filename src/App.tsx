@@ -73,6 +73,7 @@ export default function App() {
   const [bestRecords, setBestRecords] = useState<BestRecords>(() => loadBestRecords());
   const [gForce, setGForce] = useState(0);
   const [exhaustTempC, setExhaustTempC] = useState(28);
+  const [engineTempC, setEngineTempC] = useState(28);
   const [isLaunchControl, setIsLaunchControl] = useState(false);
   const [isWheelspin, setIsWheelspin] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -472,6 +473,7 @@ export default function App() {
       setTime0to200(t.time0to200);
       setGForce(t.gForce);
       setExhaustTempC(t.exhaustTempC);
+      setEngineTempC(t.engineTempC);
       setIsLaunchControl(t.isLaunchControl);
       setIsWheelspin(t.isWheelspin);
       setIsIgnitionOn(t.isIgnitionOn);
@@ -778,6 +780,8 @@ export default function App() {
                 theme={clusterTheme}
                 isPowerOn={isIgnitionOn || isStarted}
                 gaugeSweep={gaugeSweep}
+                engineTempC={engineTempC}
+                autoTransmission={autoTransmission}
               />
             </div>
 

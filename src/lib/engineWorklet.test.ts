@@ -113,6 +113,12 @@ describe('buildVoiceSpec', () => {
     const uniqueGaps = new Set(spec.gaps.map((g) => Number(g.toFixed(4))));
     expect(uniqueGaps.size).toBeGreaterThan(1);
   });
+
+  it('produces uneven Twin-Pulse firing gaps for V4 due to firingAnglesDeg', () => {
+    const spec = buildVoiceSpec(ENGINES['V4']);
+    const uniqueGaps = new Set(spec.gaps.map((g) => Number(g.toFixed(4))));
+    expect(uniqueGaps.size).toBeGreaterThan(1);
+  });
 });
 
 describe('EngineSynthProcessor DSP runtime', () => {

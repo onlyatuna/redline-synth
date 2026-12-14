@@ -17,6 +17,8 @@ export interface ClusterProps {
   theme: ClusterTheme;
   isPowerOn?: boolean;
   gaugeSweep?: number;
+  engineTempC?: number;
+  autoTransmission?: boolean;
 }
 
 export const CLUSTER_NAME_MAP: Record<string, string> = {
@@ -41,7 +43,8 @@ export function useSpringNeedle(
   balanceFactor: number,
   startAngle: number,
   angleRange: number,
-  enableJitter: boolean
+  enableJitter: boolean,
+  isDigital = false
 ) {
   const needleRef = useRef<HTMLDivElement>(null);
   const velocityRef = useRef(0);
@@ -53,12 +56,14 @@ export function useSpringNeedle(
   const redlineRef = useRef(redline);
   const balanceRef = useRef(balanceFactor);
   const jitterRef = useRef(enableJitter);
+  const digitalRef = useRef(isDigital);
 
   valRef.current = value;
   maxRef.current = maxVal;
   redlineRef.current = redline;
   balanceRef.current = balanceFactor;
   jitterRef.current = enableJitter;
+  digitalRef.current = isDigital;
 
   useEffect(() => {
     velocityRef.current = 0;
@@ -86,8 +91,8 @@ export function useSpringNeedle(
         jitter = (Math.random() - 0.5) * (curVal / curRedline) * 5.0 * stability;
       }
 
-      const stiffness = 420;
-      const damping = 36;
+      const stiffness = digitalRef.current ? 1400 : 420;
+      const damping = digitalRef.current ? 74 : 36;
       const steps = Math.max(1, Math.ceil(dt / 0.008));
       const subDt = dt / steps;
 

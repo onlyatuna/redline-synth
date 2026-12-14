@@ -15,6 +15,8 @@ import { CLUSTER_NAME_MAP, type ClusterProps } from './clusters/shared';
 
 export { CLUSTER_NAME_MAP };
 
+const FULL_TFT_ENGINES = new Set(['Inline-3', 'V4', 'V8-CrossPlane', 'V10']);
+
 export function InstrumentCluster(props: ClusterProps) {
   const isPowerOn = props.isPowerOn ?? true;
   const gaugeSweep = props.gaugeSweep ?? 0;
@@ -26,13 +28,27 @@ export function InstrumentCluster(props: ClusterProps) {
         ? 320
         : 280;
 
+  const sweepMaxRpm =
+    props.engineId === 'V8-FlatPlane' ||
+    props.engineId === 'V12' ||
+    props.engineId === 'V10' ||
+    props.engineId === 'Rotary-4'
+      ? 10000
+      : props.engineId === 'Inline-6'
+        ? 9000
+        : props.engineId === 'Boxer-4' || props.engineId === 'Inline-3'
+          ? 8000
+          : props.engineId === 'V8-Supercharged'
+            ? 7000
+            : props.redline + 1500;
+
   const displayProps: ClusterProps =
     gaugeSweep > 0
       ? {
           ...props,
-          rpm: Math.max(props.rpm, gaugeSweep * (props.redline + 1200)),
+          rpm: Math.max(props.rpm, gaugeSweep * sweepMaxRpm),
           speed: Math.max(props.speed, gaugeSweep * maxSpeed),
-          boostBar: Math.max(props.boostBar, gaugeSweep * 1.65),
+          boostBar: Math.max(props.boostBar, gaugeSweep * 1.85),
           isFuelCut: props.isFuelCut || gaugeSweep > 0.72,
         }
       : props;
@@ -70,10 +86,14 @@ export function InstrumentCluster(props: ClusterProps) {
       break;
   }
 
+  const offClass = FULL_TFT_ENGINES.has(props.engineId)
+    ? 'opacity-15 brightness-25 saturate-0'
+    : 'opacity-35 brightness-50 saturate-0';
+
   return (
     <div
       className={`transition-all duration-300 ${
-        isPowerOn ? 'opacity-100 brightness-100 saturate-100' : 'opacity-35 brightness-50 saturate-0'
+        isPowerOn ? 'opacity-100 brightness-100 saturate-100' : offClass
       }`}
     >
       {clusterEl}

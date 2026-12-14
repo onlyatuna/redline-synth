@@ -15,20 +15,19 @@ export function DualDialCluster(props: ClusterProps) {
     isTurbo,
     boostBar,
     exhaustTempC,
-    gForce,
+    engineTempC = 28,
+    autoTransmission = true,
     theme,
   } = props;
 
   const palette = THEME_META[theme];
   const isDyno = theme === 'dyno';
-  const maxRpm = redline + 1500;
-  const startAngle = 225;
-  const angleRange = 270;
-
   const isE46 = engineId === 'Inline-6';
   const isSti = engineId === 'Boxer-4';
   const isHellcat = engineId === 'V8-Supercharged';
-  const isYaris = engineId === 'Inline-3';
+  const maxRpm = isE46 ? 9000 : isSti ? 8000 : isHellcat ? 7000 : redline + 1500;
+  const startAngle = 225;
+  const angleRange = 270;
 
   const dialBg = isDyno
     ? palette.dialBg
@@ -76,7 +75,7 @@ export function DualDialCluster(props: ClusterProps) {
     true
   );
 
-  const speedMax = isHellcat ? 340 : 280;
+  const speedMax = isHellcat ? 320 : 280;
   const speedNeedleRef = useSpringNeedle(
     speed,
     speedMax,
@@ -101,16 +100,16 @@ export function DualDialCluster(props: ClusterProps) {
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
 
-  // Warm-up LEDs driven by EGT
   const warmupSegments = [0, 1, 2, 3, 4, 5, 6];
-  const warmRatio = Math.min(1, Math.max(0, (exhaustTempC - 100) / 260));
+  const warmRatio = Math.min(1, Math.max(0, (engineTempC - 28) / 50));
   const stiShiftLit = isSti && rpm >= redline * 0.9;
+  const tachFirst = isSti || isHellcat;
 
   return (
     <div className="cluster-housing flex flex-wrap items-center justify-center gap-3">
-      {/* Left dial */}
+      {/* Speedometer dial */}
       <div
-        className="relative order-1 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center dial-bezel"
+        className={`relative ${tachFirst ? 'order-2 sm:order-3' : 'order-1'} w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center dial-bezel`}
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
@@ -184,7 +183,13 @@ export function DualDialCluster(props: ClusterProps) {
             {Math.round(speed)} KM/H
           </span>
           <span className="text-[8px] font-mono text-[var(--text-muted)]">
-            {isE46 ? 'M3 SMG' : isHellcat ? 'SRT 200+' : isYaris ? 'GR-FOUR' : 'SYMMETRICAL'}
+            {isE46
+              ? autoTransmission
+                ? 'M3 SMG'
+                : 'M3 6MT'
+              : isHellcat
+                ? 'SRT 200+'
+                : 'SYMMETRICAL'}
           </span>
         </div>
       </div>
@@ -201,7 +206,7 @@ export function DualDialCluster(props: ClusterProps) {
           className="text-[9px] font-bold tracking-widest uppercase sm:w-full sm:pb-1 sm:border-b border-[var(--border-subtle)]"
           style={{ color: isE46 ? '#ff841f' : needleColor }}
         >
-          {isE46 ? 'M3 · S54' : isSti ? 'STI · DCCD' : isHellcat ? 'SRT · HEMI' : 'GR-FOUR'}
+          {isE46 ? 'M3 · S54' : isSti ? 'STI · DCCD' : 'SRT · HEMI'}
         </div>
 
         <div className="flex flex-col items-center">
@@ -231,9 +236,9 @@ export function DualDialCluster(props: ClusterProps) {
         )}
       </div>
 
-      {/* Right dial */}
+      {/* Tachometer dial */}
       <div
-        className="relative order-2 sm:order-3 w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center dial-bezel"
+        className={`relative ${tachFirst ? 'order-1' : 'order-2 sm:order-3'} w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center dial-bezel`}
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         {isSti && (
@@ -401,76 +406,27 @@ export function ThreePodZCluster({
 
   return (
     <div className="cluster-housing flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
-      {/* Left pod: speedometer */}
+      {/* Left pod: info display */}
       <div
-        className="relative order-2 sm:order-1 w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center dial-bezel"
-        style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
+        className="flex order-2 sm:order-1 relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-52 2xl:h-52 rounded-full border-4 flex-col items-center justify-center gap-1.5 text-center"
+        style={{ backgroundColor: dialBg, borderColor: isDyno ? '#c5c9d1' : '#3a3026' }}
       >
-        <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
-          <circle cx="100" cy="100" r="95" fill="none" stroke={tickColor} strokeOpacity="0.18" strokeWidth="0.8" />
-          {speedMinorTicks.map(({ value, isHalf }) => {
-            const rad = (((startAngle + (value / 280) * angleRange) - 90) * Math.PI) / 180;
-            const rIn = isHalf ? 85 : 88;
-            return (
-              <line
-                key={`zs-m-${value}`}
-                x1={100 + Math.cos(rad) * rIn}
-                y1={100 + Math.sin(rad) * rIn}
-                x2={100 + Math.cos(rad) * 93}
-                y2={100 + Math.sin(rad) * 93}
-                stroke={tickColor}
-                strokeOpacity={isHalf ? 0.65 : 0.35}
-                strokeWidth={isHalf ? 1.2 : 0.8}
-              />
-            );
-          })}
-          {speedTicks.map((s) => {
-            const rad = (((startAngle + (s / 280) * angleRange) - 90) * Math.PI) / 180;
-            return (
-              <g key={`zs-${s}`}>
-                <line
-                  x1={100 + Math.cos(rad) * 82}
-                  y1={100 + Math.sin(rad) * 82}
-                  x2={100 + Math.cos(rad) * 93}
-                  y2={100 + Math.sin(rad) * 93}
-                  stroke={tickColor}
-                  strokeWidth={2}
-                />
-                <text
-                  x={100 + Math.cos(rad) * 64}
-                  y={100 + Math.sin(rad) * 64}
-                  fill={tickColor}
-                  fontSize="10"
-                  fontWeight="700"
-                  fontFamily="var(--font-mono)"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                >
-                  {s}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-        <div
-          ref={speedNeedleRef}
-          className="absolute w-1 rounded-t-sm cluster-needle"
-          style={{
-            backgroundColor: zOrange,
-            color: zOrange,
-            left: 'calc(50% - 2px)',
-            transform: `rotate(${startAngle}deg)`,
-            zIndex: 5,
-          }}
-        />
-        <div
-          className="absolute w-6 h-6 rounded-full border-2 z-10 needle-cap"
-          style={{ borderColor: '#3a3026' }}
-        />
-        <div className="dial-glass" />
-        <span className="absolute bottom-6 text-[10px] font-mono font-bold tabular-nums" style={{ color: zOrange }}>
-          {Math.round(speed)} KM/H
+        <span className="text-[8px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
+          Z-INFO
         </span>
+        <div
+          className={`px-3 py-1 rounded-[3px] border ${
+            isDyno ? 'border-[#c5c9d1] bg-[#e8eaee]' : 'border-[#3a3026] bg-[#1a140e]'
+          }`}
+        >
+          <div className={`text-[8px] ${isDyno ? 'text-[#646b7a]' : 'text-[#a37d5c]'}`}>GEAR</div>
+          <div className="font-display text-2xl font-bold leading-none" style={{ color: zOrange }}>
+            {gear}
+          </div>
+        </div>
+        <div className="text-[10px] font-mono font-bold tabular-nums" style={{ color: zOrange }}>
+          EGT {Math.round(exhaustTempC)}°C
+        </div>
       </div>
 
       {/* Center pod: tachometer */}
@@ -572,27 +528,76 @@ export function ThreePodZCluster({
         </div>
       </div>
 
-      {/* Right pod: info display */}
+      {/* Right pod: speedometer */}
       <div
-        className="flex order-3 relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-52 2xl:h-52 rounded-full border-4 flex-col items-center justify-center gap-1.5 text-center"
-        style={{ backgroundColor: dialBg, borderColor: isDyno ? '#c5c9d1' : '#3a3026' }}
+        className="relative order-3 w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center dial-bezel"
+        style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
       >
-        <span className="text-[8px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
-          Z-INFO
-        </span>
+        <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="95" fill="none" stroke={tickColor} strokeOpacity="0.18" strokeWidth="0.8" />
+          {speedMinorTicks.map(({ value, isHalf }) => {
+            const rad = (((startAngle + (value / 280) * angleRange) - 90) * Math.PI) / 180;
+            const rIn = isHalf ? 85 : 88;
+            return (
+              <line
+                key={`zs-m-${value}`}
+                x1={100 + Math.cos(rad) * rIn}
+                y1={100 + Math.sin(rad) * rIn}
+                x2={100 + Math.cos(rad) * 93}
+                y2={100 + Math.sin(rad) * 93}
+                stroke={tickColor}
+                strokeOpacity={isHalf ? 0.65 : 0.35}
+                strokeWidth={isHalf ? 1.2 : 0.8}
+              />
+            );
+          })}
+          {speedTicks.map((s) => {
+            const rad = (((startAngle + (s / 280) * angleRange) - 90) * Math.PI) / 180;
+            return (
+              <g key={`zs-${s}`}>
+                <line
+                  x1={100 + Math.cos(rad) * 82}
+                  y1={100 + Math.sin(rad) * 82}
+                  x2={100 + Math.cos(rad) * 93}
+                  y2={100 + Math.sin(rad) * 93}
+                  stroke={tickColor}
+                  strokeWidth={2}
+                />
+                <text
+                  x={100 + Math.cos(rad) * 64}
+                  y={100 + Math.sin(rad) * 64}
+                  fill={tickColor}
+                  fontSize="10"
+                  fontWeight="700"
+                  fontFamily="var(--font-mono)"
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                >
+                  {s}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
         <div
-          className={`px-3 py-1 rounded-[3px] border ${
-            isDyno ? 'border-[#c5c9d1] bg-[#e8eaee]' : 'border-[#3a3026] bg-[#1a140e]'
-          }`}
-        >
-          <div className={`text-[8px] ${isDyno ? 'text-[#646b7a]' : 'text-[#a37d5c]'}`}>GEAR</div>
-          <div className="font-display text-2xl font-bold leading-none" style={{ color: zOrange }}>
-            {gear}
-          </div>
-        </div>
-        <div className="text-[10px] font-mono font-bold tabular-nums" style={{ color: zOrange }}>
-          EGT {Math.round(exhaustTempC)}°C
-        </div>
+          ref={speedNeedleRef}
+          className="absolute w-1 rounded-t-sm cluster-needle"
+          style={{
+            backgroundColor: zOrange,
+            color: zOrange,
+            left: 'calc(50% - 2px)',
+            transform: `rotate(${startAngle}deg)`,
+            zIndex: 5,
+          }}
+        />
+        <div
+          className="absolute w-6 h-6 rounded-full border-2 z-10 needle-cap"
+          style={{ borderColor: '#3a3026' }}
+        />
+        <div className="dial-glass" />
+        <span className="absolute bottom-6 text-[10px] font-mono font-bold tabular-nums" style={{ color: zOrange }}>
+          {Math.round(speed)} KM/H
+        </span>
       </div>
     </div>
   );
@@ -612,7 +617,7 @@ export function Stack787BCluster({
 }: ClusterProps) {
   const palette = THEME_META[theme];
   const isDyno = theme === 'dyno';
-  const maxRpm = redline + 1500;
+  const maxRpm = 10000;
   const startAngle = 225;
   const angleRange = 270;
 
@@ -626,8 +631,8 @@ export function Stack787BCluster({
     true
   );
 
-  const ticks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000];
-  const minorTicks = buildMinorTicks(0, 11000, 1000, 4);
+  const ticks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
+  const minorTicks = buildMinorTicks(0, 10000, 1000, 4);
   const rpmToAngle = (r: number) =>
     startAngle + (Math.min(Math.max(r, 0), maxRpm) / maxRpm) * angleRange;
 

@@ -19,7 +19,7 @@ export function FerrariTwinTftCluster({
 }: ClusterProps) {
   const palette = THEME_META[theme];
   const is812 = engineId === 'V12';
-  const maxRpm = redline + 1500;
+  const maxRpm = 10000;
   const startAngle = 225;
   const angleRange = 270;
 
@@ -84,17 +84,21 @@ export function FerrariTwinTftCluster({
         >
           <div>
             <div className="text-[8px] uppercase tracking-widest text-[var(--text-muted)]">
-              VDA · Speed
+              VDA · EGT
             </div>
-            <div className="font-display text-3xl font-bold tabular-nums text-[var(--text-primary)] leading-tight">
-              {Math.round(speed)}
+            <div
+              className="font-display text-3xl font-bold tabular-nums leading-tight"
+              style={{ color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)' }}
+            >
+              {Math.round(exhaustTempC)}°C
             </div>
-            <div className="text-[9px] text-[var(--text-muted)]">KM/H</div>
+            <div className="text-[9px] text-[var(--text-muted)]">EXHAUST</div>
           </div>
           <div className="pt-1.5 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
-            <span className="text-[8px] text-[var(--text-muted)]">EGT</span>
+            <span className="text-[8px] text-[var(--text-muted)]">ACCEL</span>
             <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
-              {Math.round(exhaustTempC)}°C
+              {gForce >= 0 ? '+' : ''}
+              {gForce.toFixed(2)}G
             </span>
           </div>
         </div>
@@ -210,10 +214,9 @@ export function FerrariTwinTftCluster({
             </span>
           </div>
           <div className="pt-1.5 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
-            <span className="text-[8px] text-[var(--text-muted)]">ACCEL</span>
+            <span className="text-[8px] text-[var(--text-muted)]">SPEED</span>
             <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
-              {gForce >= 0 ? '+' : ''}
-              {gForce.toFixed(2)}G
+              {Math.round(speed)} KM/H
             </span>
           </div>
         </div>
@@ -261,7 +264,7 @@ export function Chiron500Cluster({
   const w16Curve = ENGINES['W-Engine']?.torqueCurve ?? [];
   const livePs = Math.round(
     calculateHorsepower(
-      interpolateTorqueCurve(w16Curve, rpm) * Math.min(1, 0.08 + boostBar / 1.45),
+      interpolateTorqueCurve(w16Curve, rpm) * Math.min(1, 0.08 + boostBar / 1.85),
       rpm
     )
   );
@@ -407,7 +410,7 @@ export function Chiron500Cluster({
             <div
               className="h-full transition-all duration-75"
               style={{
-                width: `${Math.min(100, Math.max(0, (boostBar / 1.8) * 100))}%`,
+                width: `${Math.min(100, Math.max(0, (boostBar / 1.85) * 100))}%`,
                 backgroundColor: '#38bdf8',
               }}
             />
@@ -446,7 +449,7 @@ export function LfaRingCluster({
 }: ClusterProps) {
   const palette = THEME_META[theme];
   const [ringShifted, setRingShifted] = useState(false);
-  const maxRpm = redline + 1500;
+  const maxRpm = 10000;
   const startAngle = 225;
   const angleRange = 270;
   const rpmRatio = rpm / redline;
@@ -459,6 +462,7 @@ export function LfaRingCluster({
     balanceFactor,
     startAngle,
     angleRange,
+    true,
     true
   );
 
@@ -871,7 +875,9 @@ export function GrYarisTftCluster({
   const barRatio = Math.min(1, Math.max(0, rpm / maxRpm));
   const redlineRatio = redline / maxRpm;
   const shiftWarn = rpm >= redline * 0.9;
-  const boostPct = Math.min(100, Math.max(0, (boostBar / 1.8) * 100));
+  const boostPct = Math.min(100, Math.max(0, (boostBar / 1.7) * 100));
+  const grSplit =
+    boostBar > 0.7 || gForce > 0.35 ? '30:70' : boostBar > 0.25 ? '50:50' : '60:40';
 
   return (
     <div className="cluster-housing w-full max-w-[620px] 2xl:max-w-[700px] flex flex-col gap-2">
@@ -984,7 +990,7 @@ export function GrYarisTftCluster({
           >
             <div className="flex justify-between items-baseline">
               <span className="text-[8px] text-[var(--text-muted)]">SPLIT</span>
-              <span className="text-[10px] font-bold text-[#ef4444]">30:70</span>
+              <span className="text-[10px] font-bold text-[#ef4444]">{grSplit}</span>
             </div>
             <div className="flex justify-between items-baseline">
               <span className="text-[8px] text-[var(--text-muted)]">G-LOAD</span>

@@ -42,7 +42,10 @@ export function buildVoiceSpec(config: EngineConfig): EngineVoiceSpec {
       ? config.firingOrder
       : Array.from({ length: n }, (_, i) => i + 1);
 
-  const rawAngles = order.map((_, i) => (i * cycle) / n);
+  const rawAngles =
+    config.firingAnglesDeg && config.firingAnglesDeg.length === n
+      ? config.firingAnglesDeg
+      : order.map((_, i) => (i * cycle) / n);
   const banksRaw = order.map((cylNum, i) => {
     if (n < 2) return 0;
     if (config.layout === 'v' || config.layout === 'w') {

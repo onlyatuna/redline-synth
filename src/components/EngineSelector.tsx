@@ -22,7 +22,7 @@ export const EngineSelector = memo(({ currentEngine, engines, onChange }: Engine
       <div className="flex-1 min-h-0 overflow-y-auto cockpit-scroll flex flex-col gap-1 bg-[var(--bg-well)] p-1.5 rounded-[var(--radius-panel)] border border-[var(--border-subtle)]">
         {engines.map((engine) => {
           const isSelected = currentEngine === engine.id;
-          const is7Dct = Object.keys(engine.gears).length >= 7;
+          const is7Dct = engine.transmissionType === 'dct';
           const isRotary = engine.strokes === 2;
 
           return (
