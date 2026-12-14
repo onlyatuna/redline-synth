@@ -213,10 +213,10 @@ export function Chiron500Cluster({
   const rpmPct = Math.min(100, (rpm / redline) * 100);
 
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       {/* Left display */}
       <div
-        className="hidden sm:flex flex-col justify-between w-32 h-40 rounded-[var(--radius-panel)] border p-2.5"
+        className="flex order-2 sm:order-1 flex-col justify-between w-32 h-36 sm:h-40 rounded-[var(--radius-panel)] border p-2.5"
         style={{
           backgroundColor: palette.scopeBg,
           borderColor: 'var(--border-strong)',
@@ -251,13 +251,14 @@ export function Chiron500Cluster({
       </div>
 
       {/* Center speedometer */}
-      <div
-        className="relative w-52 h-52 xl:w-56 xl:h-56 rounded-full border-4 flex items-center justify-center shadow-inner"
-        style={{
-          backgroundColor: isDyno ? '#f8f9fa' : '#090b0f',
-          borderColor: isDyno ? '#9ca3af' : '#64748b',
-        }}
-      >
+      <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
+        <div
+          className="relative w-56 h-56 xl:w-64 xl:h-64 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+          style={{
+            backgroundColor: isDyno ? '#f8f9fa' : '#090b0f',
+            borderColor: isDyno ? '#9ca3af' : '#64748b',
+          }}
+        >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
           {speedTicks.map((s) => {
             const rad = (((startAngle + (s / speedMax) * angleRange) - 90) * Math.PI) / 180;
@@ -289,7 +290,7 @@ export function Chiron500Cluster({
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-26 xl:h-32 2xl:h-36 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: '#38bdf8',
             bottom: '50%',
@@ -302,7 +303,7 @@ export function Chiron500Cluster({
           className="absolute w-8 h-8 rounded-full border-2 z-10 flex items-center justify-center"
           style={{ backgroundColor: palette.needleCapBg, borderColor: '#64748b' }}
         >
-          <span className="text-[7px] font-bold text-[var(--text-muted)]">EB</span>
+          <span className="text-[7px] font-bold text-[var(--text-muted)]">W16</span>
         </div>
         <div className="absolute bottom-7 flex flex-col items-center">
           <span className="font-display text-lg font-bold tabular-nums text-[var(--text-primary)] leading-none">
@@ -310,11 +311,12 @@ export function Chiron500Cluster({
           </span>
           <span className="text-[8px] font-mono text-[var(--text-muted)]">KM/H · 500 MAX</span>
         </div>
+        </div>
       </div>
 
       {/* Right display */}
       <div
-        className="hidden sm:flex flex-col justify-between w-32 h-40 rounded-[var(--radius-panel)] border p-2.5"
+        className="flex order-3 flex-col justify-between w-32 h-36 sm:h-40 rounded-[var(--radius-panel)] border p-2.5"
         style={{
           backgroundColor: palette.scopeBg,
           borderColor: 'var(--border-strong)',
