@@ -76,6 +76,7 @@ export default function App() {
   const [engineTempC, setEngineTempC] = useState(28);
   const [isLaunchControl, setIsLaunchControl] = useState(false);
   const [isWheelspin, setIsWheelspin] = useState(false);
+  const [isTcsActive, setIsTcsActive] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
 
   const audioRef = useRef<EngineAudio | null>(null);
@@ -476,6 +477,7 @@ export default function App() {
       setEngineTempC(t.engineTempC);
       setIsLaunchControl(t.isLaunchControl);
       setIsWheelspin(t.isWheelspin);
+      setIsTcsActive(t.isTcsActive);
       setIsIgnitionOn(t.isIgnitionOn);
       setGaugeSweep(t.gaugeSweep);
       setIgnitionStage(t.ignitionStage);
@@ -570,6 +572,7 @@ export default function App() {
           exhaustTempC={exhaustTempC}
           isLaunchControl={isLaunchControl}
           isWheelspin={isWheelspin}
+          isTcsActive={isTcsActive}
           canLaunchHint={canLaunchHint}
         />
 
@@ -659,7 +662,9 @@ export default function App() {
             title="Toggle Traction Control (T)"
             className={`w-[78px] justify-center px-2 py-1 rounded-[var(--radius-control)] text-[10px] font-bold tracking-wider border transition-colors cursor-pointer flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none ${
               tcsEnabled
-                ? 'bg-[var(--bg-well)] text-[var(--text-primary)] border-[var(--border-subtle)]'
+                ? isTcsActive
+                  ? 'bg-[var(--warn)]/20 text-[var(--warn)] border-[var(--warn)]/60 animate-pulse'
+                  : 'bg-[var(--bg-well)] text-[var(--text-primary)] border-[var(--border-subtle)]'
                 : 'bg-[var(--danger)]/15 text-[var(--danger)] border-[var(--danger)]/60'
             }`}
           >

@@ -194,4 +194,42 @@ describe('VehicleSimulation', () => {
     const warmRestart = stepSeconds(sim, 0.85).lastResult.telemetry;
     expect(warmRestart.ignitionStage).toBe('RUNNING');
   });
+
+  it('activates TCS cut when traction limit is exceeded and allows wheelspin with TCS off', () => {
+    const runFirstGearWot = (tcsEnabled: boolean) => {
+      const sim = new VehicleSimulation();
+      sim.switchEngine('W-Engine');
+      sim.autoTransmission = false;
+      sim.tcsEnabled = tcsEnabled;
+      sim.startEngine();
+      stepSeconds(sim, 0.85);
+      sim.shiftTo('1');
+
+      let sawTcsActive = false;
+      let sawFuelCut = false;
+      let maxTireSlip = 0;
+      let nowMs = 1000;
+      for (let i = 0; i < 36; i++) {
+        nowMs += 1000 / 60;
+        sim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyThrottle: true, keyBrake: true });
+      }
+      for (let i = 0; i < 180; i++) {
+        nowMs += 1000 / 60;
+        const step = sim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyThrottle: true });
+        if (step.telemetry.isTcsActive) sawTcsActive = true;
+        if (step.audio.fuelCut) sawFuelCut = true;
+        maxTireSlip = Math.max(maxTireSlip, step.audio.tireSlip ?? 0);
+      }
+      return { sawTcsActive, sawFuelCut, maxTireSlip };
+    };
+
+    const tcsOn = runFirstGearWot(true);
+    expect(tcsOn.sawTcsActive).toBe(true);
+    expect(tcsOn.sawFuelCut).toBe(true);
+    expect(tcsOn.maxTireSlip).toBe(0);
+
+    const tcsOff = runFirstGearWot(false);
+    expect(tcsOff.sawTcsActive).toBe(false);
+    expect(tcsOff.maxTireSlip).toBeGreaterThan(0.01);
+  });
 });

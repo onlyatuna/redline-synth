@@ -120,6 +120,15 @@ function createVoiceDsp(sampleRate, spec) {
   const n = spec.n | 0;
   const gaps = new Float64Array(spec.gaps);
   const banks = new Uint8Array(spec.banks);
+  let hasDualBank = 0;
+  for (let i = 0; i < n; i++) {
+    if (banks[i] === 1) {
+      hasDualBank = 1;
+      break;
+    }
+  }
+  const crossMain = hasDualBank ? 0.64 : 0.5;
+  const crossSide = hasDualBank ? 0.36 : 0.5;
   const idleRpm = spec.idle || 800;
   const redline = spec.redline || 7000;
   const pipeHz = spec.pipe || 110;
@@ -310,7 +319,7 @@ function createVoiceDsp(sampleRate, spec) {
 
   const crankRpm = n >= 10 ? 230 : n >= 6 ? 210 : 195;
   const crankRevHz = crankRpm / 60;
-  const compHz = crankRevHz * (n * 0.5);
+  const compHz = crankRevHz * firesPerRev;
   const gmfRingBase = crankRevHz * 114;
   const gmfInternalBase = crankRevHz * 15 * 12;
   const commBase = gmfInternalBase * 1.85;
@@ -809,9 +818,9 @@ function createVoiceDsp(sampleRate, spec) {
 
         // Stereo crossfeed
         const dryL =
-          bankOutL * 0.64 + bankOutR * 0.36 + fundBody + aux + popSig * (0.6 + 0.8 * (1 - popPan)) + clunkSig + brapSig + starterSig + barkSig;
+          bankOutL * crossMain + bankOutR * crossSide + fundBody + aux + popSig * (0.6 + 0.8 * (1 - popPan)) + clunkSig + brapSig + starterSig + barkSig;
         const dryR =
-          bankOutL * 0.36 + bankOutR * 0.64 + fundBody + aux + popSig * (0.6 + 0.8 * popPan) + clunkSig + brapSig + starterSig + barkSig;
+          bankOutL * crossSide + bankOutR * crossMain + fundBody + aux + popSig * (0.6 + 0.8 * popPan) + clunkSig + brapSig + starterSig + barkSig;
 
         const lOut = runBiquad(126, runBiquad(108, dryL));
         const rOut = runBiquad(135, runBiquad(117, dryR));

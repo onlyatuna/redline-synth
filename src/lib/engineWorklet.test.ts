@@ -229,4 +229,13 @@ describe('EngineSynthProcessor DSP runtime', () => {
     const afterDispose = renderBlocks(proc, 1, { rpm: 800, throttle: 0 });
     expect(afterDispose.lastAlive).toBe(false);
   });
+
+  it('centers single-bank stereo output for Inline-6', () => {
+    const Processor = loadWorkletProcessorClass(48000);
+    const proc = new Processor({ processorOptions: buildVoiceSpec(ENGINES['Inline-6']) });
+    const res = renderBlocks(proc, 16, { rpm: 4000, throttle: 0.8, load: 0.7 });
+    const ratio = res.energyL / Math.max(1e-9, res.energyR);
+    expect(ratio).toBeGreaterThan(0.95);
+    expect(ratio).toBeLessThan(1.05);
+  });
 });

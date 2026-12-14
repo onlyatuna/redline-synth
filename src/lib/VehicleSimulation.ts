@@ -37,6 +37,7 @@ export interface SimTelemetry {
   engineTempC: number;
   isLaunchControl: boolean;
   isWheelspin: boolean;
+  isTcsActive: boolean;
   ignitionStage: IgnitionStage;
   isIgnitionOn: boolean;
   gaugeSweep: number;
@@ -128,6 +129,7 @@ export class VehicleSimulation {
   private ignitionCutTimer = 0;
   private limiterCycle = 0;
   private launchCycle = 0;
+  private tcsCutCycle = 0;
   private exhaustTempC = 28;
   private tireSlip = 0;
   private prevSpeed = 0;
@@ -137,6 +139,7 @@ export class VehicleSimulation {
   private time0to100: number | null = null;
   private time0to200: number | null = null;
   private isLaunchControl = false;
+  private isTcsActive = false;
 
   turnIgnitionOn(): void {
     if (!this.isIgnitionOn && !this.isStarted) {
@@ -168,6 +171,8 @@ export class VehicleSimulation {
     this.starterTimer = 0;
     this.startupFlareTimer = 0;
     this.isStarted = false;
+    this.isTcsActive = false;
+    this.tcsCutCycle = 0;
   }
 
   switchEngine(newEngineId: string): SimTelemetry {
@@ -185,6 +190,8 @@ export class VehicleSimulation {
     this.time0to200 = null;
     this.gForce = 0;
     this.isLaunchControl = false;
+    this.isTcsActive = false;
+    this.tcsCutCycle = 0;
     this.isFuelCut = false;
     this.exhaustTempC = this.isStarted ? 310 : 28;
     this.engineTempC = this.isStarted ? 88 : 28;
@@ -320,6 +327,7 @@ export class VehicleSimulation {
       engineTempC: this.engineTempC,
       isLaunchControl: this.isLaunchControl,
       isWheelspin: this.tireSlip > 0.08,
+      isTcsActive: this.isTcsActive,
       ignitionStage: this.getIgnitionStage(),
       isIgnitionOn: this.isIgnitionOn,
       gaugeSweep: this.getGaugeSweep(),
@@ -693,13 +701,25 @@ export class VehicleSimulation {
 
     let isSpinning = false;
     let spinSlipTarget = 0;
-    if (!this.tcsEnabled && clutchEngagement > 0.8 && gearIdx > 0 && engineTorque > 0) {
+    let tcsAudioCut = false;
+    let tcsIntervening = false;
+    if (clutchEngagement > 0.8 && gearIdx > 0 && engineTorque > 0) {
       const rawWheelForce = (engineTorque * engine.drivetrainEfficiency * totalRatio) / wheelRadius;
       const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
       if (rawWheelForce > maxTractionForce * 1.02) {
-        isSpinning = true;
-        spinSlipTarget = Math.min(1, (rawWheelForce - maxTractionForce) / maxTractionForce);
+        if (this.tcsEnabled) {
+          tcsIntervening = true;
+          this.tcsCutCycle = (this.tcsCutCycle + dt) % 0.075;
+          tcsAudioCut = this.tcsCutCycle < 0.022;
+        } else {
+          isSpinning = true;
+          spinSlipTarget = Math.min(1, (rawWheelForce - maxTractionForce) / maxTractionForce);
+        }
       }
+    }
+    this.isTcsActive = tcsIntervening;
+    if (!tcsIntervening) {
+      this.tcsCutCycle = 0;
     }
     this.tireSlip += (spinSlipTarget - this.tireSlip) * Math.min(1, dt * 10);
 
@@ -713,7 +733,8 @@ export class VehicleSimulation {
         engineTorque > 0 ? engineTorque * engine.drivetrainEfficiency : engineTorque;
       const rawTractionForce = (effectiveEngineTorque * totalRatio) / wheelRadius;
       const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
-      const tractionForce = Math.min(rawTractionForce, maxTractionForce);
+      const tractionLimit = tcsIntervening ? maxTractionForce * 0.96 : maxTractionForce;
+      const tractionForce = Math.min(rawTractionForce, tractionLimit);
       const netForce = tractionForce - roadLoadForceN;
 
       const effectiveMass =
@@ -900,7 +921,7 @@ export class VehicleSimulation {
         throttle: isLaunchHold ? Math.max(0.55, effectiveThrottle) : effectiveThrottle,
         load: loadRatio,
         roughness: isLaunchHold ? Math.max(roughness, 0.32) : roughness,
-        fuelCut: isIgnitionCut || audioLaunchCut,
+        fuelCut: isIgnitionCut || audioLaunchCut || tcsAudioCut,
         starter: starterStillActive,
         coldStart: coldProgress > 0.05,
         tireSlip: this.tireSlip,

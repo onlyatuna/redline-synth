@@ -9,6 +9,7 @@ interface TelemetryBarProps {
   exhaustTempC: number;
   isLaunchControl: boolean;
   isWheelspin: boolean;
+  isTcsActive?: boolean;
   canLaunchHint?: boolean;
 }
 
@@ -22,6 +23,7 @@ export const TelemetryBar = memo(
     exhaustTempC,
     isLaunchControl,
     isWheelspin,
+    isTcsActive = false,
     canLaunchHint = false,
   }: TelemetryBarProps) => {
     const tempClass =
@@ -92,6 +94,10 @@ export const TelemetryBar = memo(
           {isLaunchControl ? (
             <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--warn)]/15 text-[var(--warn)] border border-[var(--warn)]/50 text-[10px] font-bold tracking-wider animate-pulse whitespace-nowrap">
               LAUNCH CTRL
+            </span>
+          ) : isTcsActive ? (
+            <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--warn)]/20 text-[var(--warn)] border border-[var(--warn)]/60 text-[10px] font-bold tracking-wider animate-pulse whitespace-nowrap">
+              TCS ACTIVE
             </span>
           ) : isWheelspin ? (
             <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--danger)]/15 text-[var(--danger)] border border-[var(--danger)]/50 text-[10px] font-bold tracking-wider whitespace-nowrap">
