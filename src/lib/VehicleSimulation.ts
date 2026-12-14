@@ -75,7 +75,7 @@ export class VehicleSimulation {
   autoClutch = true;
   autoTransmission = true;
   tcsEnabled = true;
-  driveMode: DriveMode = 'sport';
+  driveMode: DriveMode = 'race';
 
   private rpm = 0;
   private displayRpm = 0;

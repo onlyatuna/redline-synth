@@ -22,7 +22,7 @@ export interface PersistedSettings {
 
 export const DEFAULT_SETTINGS: PersistedSettings = {
   engineType: 'V8-CrossPlane',
-  driveMode: 'sport',
+  driveMode: 'race',
   autoTransmission: true,
   autoClutch: true,
   tcsEnabled: true,
