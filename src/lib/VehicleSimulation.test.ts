@@ -170,6 +170,7 @@ describe('VehicleSimulation', () => {
 
   it('couples idle RPM to engine temperature and skips cold start on warm restart', () => {
     const sim = new VehicleSimulation();
+    sim.driveMode = 'comfort';
     const baseIdle = ENGINES[sim.engineId].idle;
 
     sim.startEngine();
@@ -181,7 +182,11 @@ describe('VehicleSimulation', () => {
     const warmed = stepSeconds(sim, 8.0).lastResult.telemetry;
     expect(warmed.engineTempC).toBeGreaterThanOrEqual(78);
     expect(warmed.ignitionStage).toBe('RUNNING');
-    expect(warmed.rpm).toBeLessThan(baseIdle + 80);
+    expect(warmed.rpm).toBeLessThan(baseIdle + 65);
+
+    sim.driveMode = 'race';
+    const raceWarm = stepSeconds(sim, 1.5).lastResult.telemetry;
+    expect(raceWarm.rpm).toBeGreaterThan(warmed.rpm + 40);
 
     sim.stopEngine();
     sim.startEngine();

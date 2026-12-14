@@ -618,7 +618,24 @@ export class VehicleSimulation {
       : Math.min(softLimiterCeiling, Math.max(autoThrottleOverride, flareThrottle));
 
     const coldProgress = this.getColdProgress();
-    const effectiveIdle = engine.idle + coldProgress * Math.min(600, engine.idle * 0.65);
+    const baseModeOffset =
+      this.driveMode === 'race' ? 95 : this.driveMode === 'sport' ? 45 : 0;
+    const modeIdleOffset = Math.min(180, baseModeOffset * Math.max(1, engine.idle / 750));
+    const wanderAmp = Math.min(
+      60,
+      10 + (1 - engine.balanceFactor) * 45 + engine.audio.lope * 65
+    );
+    const tSec = nowMs * 0.001;
+    const idleWander =
+      Math.sin(tSec * 2.3) * wanderAmp * 0.65 +
+      Math.sin(tSec * 5.7 + 1.1) * wanderAmp * 0.35;
+    const effectiveIdle = Math.max(
+      engine.idle * 0.92,
+      engine.idle +
+        modeIdleOffset +
+        coldProgress * Math.min(600, engine.idle * 0.65) +
+        idleWander
+    );
 
     const engineTorque = calculateEngineTorque(
       this.engineId,
