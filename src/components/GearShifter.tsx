@@ -21,7 +21,7 @@ export const GearShifter = memo(({ currentGear, gears, onChange }: GearShifterPr
               type="button"
               aria-pressed={isSelected}
               onClick={() => onChange(gear)}
-              className={`w-9 h-8 rounded-[var(--radius-control)] flex items-center justify-center font-mono text-xs font-bold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none ${
+              className={`w-9 h-7 2xl:h-8 rounded-[var(--radius-control)] flex items-center justify-center font-mono text-xs font-bold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none ${
                 isSelected
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                   : 'bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)]'

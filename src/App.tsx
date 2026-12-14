@@ -507,7 +507,7 @@ export default function App() {
   return (
     <div
       data-theme={clusterTheme}
-      className="min-h-screen xl:h-screen xl:overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col p-2.5 gap-2 font-mono overflow-x-hidden"
+      className="min-h-screen cockpit-shell bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col p-2.5 gap-2 font-mono overflow-x-hidden"
     >
       {/* Header */}
       <header className="w-full max-w-[1600px] mx-auto bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[var(--radius-panel)] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -670,7 +670,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="w-full max-w-[1600px] mx-auto flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-2.5">
+      <div className="w-full max-w-[1600px] mx-auto flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[224px_1fr] 2xl:grid-cols-[260px_1fr] gap-2.5">
         {/* Engine list */}
         <aside className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[var(--radius-panel)] p-3 flex flex-col min-h-0 max-h-[340px] lg:max-h-none">
           <EngineSelector
@@ -681,7 +681,7 @@ export default function App() {
         </aside>
 
         <main className="flex flex-col gap-2.5 min-h-0">
-          <section className="flex-1 min-h-0 bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[var(--radius-panel)] p-4 flex flex-col xl:flex-row items-center justify-around gap-4">
+          <section className="flex-1 min-h-0 bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[var(--radius-panel)] p-3 2xl:p-4 flex flex-col xl:flex-row items-center justify-around gap-3 2xl:gap-4">
             {/* Ignition and shifter */}
             <div className="flex flex-row xl:flex-col items-center gap-4">
               <div className="flex flex-col items-center gap-1.5">
@@ -724,21 +724,23 @@ export default function App() {
             </div>
 
             {/* Instrument cluster */}
-            <InstrumentCluster
-              engineId={engineType}
-              rpm={rpm}
-              speed={speed}
-              redline={currentEngineConfig.redline}
-              balanceFactor={currentEngineConfig.balanceFactor}
-              gear={gear}
-              isFuelCut={isFuelCut}
-              isTurbo={currentEngineConfig.turbo || Boolean(currentEngineConfig.supercharged)}
-              boostBar={boostBar}
-              exhaustTempC={exhaustTempC}
-              gForce={gForce}
-              aspirationTag={aspirationTag}
-              theme={clusterTheme}
-            />
+            <div className="min-w-0 flex-1 flex items-center justify-center">
+              <InstrumentCluster
+                engineId={engineType}
+                rpm={rpm}
+                speed={speed}
+                redline={currentEngineConfig.redline}
+                balanceFactor={currentEngineConfig.balanceFactor}
+                gear={gear}
+                isFuelCut={isFuelCut}
+                isTurbo={currentEngineConfig.turbo || Boolean(currentEngineConfig.supercharged)}
+                boostBar={boostBar}
+                exhaustTempC={exhaustTempC}
+                gForce={gForce}
+                aspirationTag={aspirationTag}
+                theme={clusterTheme}
+              />
+            </div>
 
             {/* Pedals */}
             <div className="flex items-end gap-3.5">

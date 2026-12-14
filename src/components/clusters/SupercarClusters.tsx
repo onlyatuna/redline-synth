@@ -65,10 +65,10 @@ export function FerrariTwinTftCluster({
         })}
       </div>
 
-      <div className="flex items-center justify-center gap-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
         {/* Left display */}
         <div
-          className="hidden sm:flex flex-col justify-between w-36 h-48 xl:w-44 xl:h-56 2xl:w-48 2xl:h-60 rounded-[var(--radius-panel)] border p-3"
+          className="flex order-2 sm:order-1 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
           style={{
             backgroundColor: palette.scopeBg,
             borderColor: 'var(--border-strong)',
@@ -92,13 +92,14 @@ export function FerrariTwinTftCluster({
         </div>
 
         {/* Center tachometer */}
-        <div
-          className="relative w-60 h-60 xl:w-72 xl:h-72 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
-          style={{
-            backgroundColor: faceBg,
-            borderColor: '#27272e',
-          }}
-        >
+        <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
+          <div
+            className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
+            style={{
+              backgroundColor: faceBg,
+              borderColor: '#27272e',
+            }}
+          >
           <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
             {ticks.map((tick) => {
               const isRed = tick >= redline;
@@ -138,7 +139,7 @@ export function FerrariTwinTftCluster({
 
           <div
             ref={rpmNeedleRef}
-            className="absolute w-1.5 h-26 xl:h-30 2xl:h-36 origin-bottom rounded-t-sm"
+            className="absolute w-1.5 h-[42%] origin-bottom rounded-t-sm"
             style={{
               backgroundColor: needleColor,
               bottom: '50%',
@@ -157,11 +158,12 @@ export function FerrariTwinTftCluster({
           >
             {Math.floor(rpm).toString().padStart(4, '0')}
           </div>
+          </div>
         </div>
 
         {/* Right display */}
         <div
-          className="hidden sm:flex flex-col justify-between w-36 h-48 xl:w-44 xl:h-56 2xl:w-48 2xl:h-60 rounded-[var(--radius-panel)] border p-3"
+          className="flex order-3 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:w-44 2xl:h-56 rounded-[var(--radius-panel)] border p-3"
           style={{
             backgroundColor: palette.scopeBg,
             borderColor: 'var(--border-strong)',
@@ -216,7 +218,7 @@ export function Chiron500Cluster({
     <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-3">
       {/* Left display */}
       <div
-        className="flex order-2 sm:order-1 flex-col justify-between w-32 h-36 sm:h-40 rounded-[var(--radius-panel)] border p-2.5"
+        className="flex order-2 sm:order-1 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:h-48 rounded-[var(--radius-panel)] border p-2.5"
         style={{
           backgroundColor: palette.scopeBg,
           borderColor: 'var(--border-strong)',
@@ -253,7 +255,7 @@ export function Chiron500Cluster({
       {/* Center speedometer */}
       <div className="basis-full sm:basis-auto flex justify-center order-1 sm:order-2">
         <div
-          className="relative w-56 h-56 xl:w-64 xl:h-64 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+          className="relative w-60 h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
           style={{
             backgroundColor: isDyno ? '#f8f9fa' : '#090b0f',
             borderColor: isDyno ? '#9ca3af' : '#64748b',
@@ -316,7 +318,7 @@ export function Chiron500Cluster({
 
       {/* Right display */}
       <div
-        className="flex order-3 flex-col justify-between w-32 h-36 sm:h-40 rounded-[var(--radius-panel)] border p-2.5"
+        className="flex order-3 flex-col justify-between w-32 sm:w-36 h-36 sm:h-44 2xl:h-48 rounded-[var(--radius-panel)] border p-2.5"
         style={{
           backgroundColor: palette.scopeBg,
           borderColor: 'var(--border-strong)',
@@ -413,7 +415,7 @@ export function LfaRingCluster({
       </div>
 
       <div
-        className="relative w-60 h-60 xl:w-72 xl:h-72 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100"
+        className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center transition-colors duration-100"
         style={{
           backgroundColor: palette.dialBg,
           borderColor: isRedAlert ? palette.redline : palette.dialRing,
@@ -472,7 +474,7 @@ export function LfaRingCluster({
 
         <div
           ref={lfaNeedleRef}
-          className="absolute w-1 h-26 xl:h-32 2xl:h-36 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: palette.needle,
             bottom: '50%',
@@ -623,7 +625,7 @@ export function TrackTftCluster({
         </div>
 
         <div
-          className="grid grid-cols-[1fr_132px_1fr] gap-2.5 items-stretch pt-2 border-t"
+          className="grid grid-cols-[1fr_96px_1fr] sm:grid-cols-[1fr_132px_1fr] gap-2.5 items-stretch pt-2 border-t"
           style={{ borderColor: palette.dialRing }}
         >
           <div

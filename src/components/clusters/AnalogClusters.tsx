@@ -108,7 +108,7 @@ export function DualDialCluster(props: ClusterProps) {
     <div className="flex flex-wrap items-center justify-center gap-3">
       {/* Left dial */}
       <div
-        className="relative w-56 h-56 xl:w-64 xl:h-64 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
@@ -143,7 +143,7 @@ export function DualDialCluster(props: ClusterProps) {
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-24 xl:h-28 2xl:h-32 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: needleColor,
             bottom: '50%',
@@ -221,7 +221,7 @@ export function DualDialCluster(props: ClusterProps) {
 
       {/* Right dial */}
       <div
-        className="relative w-56 h-56 xl:w-64 xl:h-64 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative w-48 h-48 sm:w-52 sm:h-52 xl:w-56 xl:h-56 2xl:w-72 2xl:h-72 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: ringColor }}
       >
         {isSti && (
@@ -290,7 +290,7 @@ export function DualDialCluster(props: ClusterProps) {
 
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-24 xl:h-28 2xl:h-32 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: needleColor,
             bottom: '50%',
@@ -360,7 +360,7 @@ export function ThreePodZCluster({
     <div className="flex items-center justify-center gap-3">
       {/* Left pod: speedometer */}
       <div
-        className="relative w-44 h-44 xl:w-52 xl:h-52 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-56 2xl:h-56 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
       >
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
@@ -394,7 +394,7 @@ export function ThreePodZCluster({
         </svg>
         <div
           ref={speedNeedleRef}
-          className="absolute w-1 h-18 xl:h-22 2xl:h-24 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: zOrange,
             bottom: '50%',
@@ -414,7 +414,7 @@ export function ThreePodZCluster({
 
       {/* Center pod: tachometer */}
       <div
-        className="relative w-60 h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
+        className="relative w-52 h-52 sm:w-56 sm:h-56 xl:w-64 xl:h-64 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center shadow-inner"
         style={{ backgroundColor: dialBg, borderColor: '#4d3d2e' }}
       >
         <div
@@ -461,7 +461,7 @@ export function ThreePodZCluster({
         </svg>
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-26 xl:h-30 2xl:h-36 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: zOrange,
             bottom: '50%',
@@ -491,7 +491,7 @@ export function ThreePodZCluster({
 
       {/* Right pod: info display */}
       <div
-        className="hidden sm:flex relative w-40 h-40 xl:w-48 xl:h-48 2xl:w-52 2xl:h-52 rounded-full border-4 flex-col items-center justify-center gap-1.5 text-center"
+        className="hidden sm:flex relative w-36 h-36 sm:w-40 sm:h-40 xl:w-44 xl:h-44 2xl:w-52 2xl:h-52 rounded-full border-4 flex-col items-center justify-center gap-1.5 text-center"
         style={{ backgroundColor: dialBg, borderColor: '#3a3026' }}
       >
         <span className="text-[8px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
@@ -588,7 +588,7 @@ export function Stack787BCluster({
 
       {/* Center tachometer */}
       <div
-        className="relative w-60 h-60 xl:w-72 xl:h-72 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center"
+        className="relative w-56 h-56 sm:w-60 sm:h-60 xl:w-68 xl:h-68 2xl:w-80 2xl:h-80 rounded-full border-4 flex items-center justify-center"
         style={{
           backgroundColor: isDyno ? '#ffffff' : '#070709',
           borderColor: isDyno ? '#9ca3af' : '#3a3d45',
@@ -640,7 +640,7 @@ export function Stack787BCluster({
         </svg>
         <div
           ref={rpmNeedleRef}
-          className="absolute w-1 h-26 xl:h-30 2xl:h-36 origin-bottom rounded-t-sm"
+          className="absolute w-1 h-[42%] origin-bottom rounded-t-sm"
           style={{
             backgroundColor: '#ff4d00',
             bottom: '50%',
