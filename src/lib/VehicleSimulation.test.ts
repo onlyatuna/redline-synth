@@ -167,4 +167,25 @@ describe('VehicleSimulation', () => {
     expect(t.rpm).toBe(ENGINES['V10'].idle);
     expect(sim.shiftTo('2')?.gear).toBe('2');
   });
+
+  it('couples idle RPM to engine temperature and skips cold start on warm restart', () => {
+    const sim = new VehicleSimulation();
+    const baseIdle = ENGINES[sim.engineId].idle;
+
+    sim.startEngine();
+    stepSeconds(sim, 0.85);
+    const coldIdle = stepSeconds(sim, 0.6).lastResult.telemetry;
+    expect(coldIdle.engineTempC).toBeLessThan(45);
+    expect(coldIdle.rpm).toBeGreaterThan(baseIdle + 150);
+
+    const warmed = stepSeconds(sim, 8.0).lastResult.telemetry;
+    expect(warmed.engineTempC).toBeGreaterThanOrEqual(78);
+    expect(warmed.ignitionStage).toBe('RUNNING');
+    expect(warmed.rpm).toBeLessThan(baseIdle + 80);
+
+    sim.stopEngine();
+    sim.startEngine();
+    const warmRestart = stepSeconds(sim, 0.85).lastResult.telemetry;
+    expect(warmRestart.ignitionStage).toBe('RUNNING');
+  });
 });

@@ -879,7 +879,6 @@ export function GrYarisTftCluster({
         className="rounded-[var(--radius-panel)] border-2 p-3 flex flex-col gap-2.5"
         style={{ backgroundColor: palette.dialBg, borderColor: palette.dialRing }}
       >
-        {/* Top shift banner */}
         <div className="flex items-center justify-between gap-2">
           <span className="text-[9px] font-bold tracking-widest text-[var(--text-muted)]">
             GR-FOUR · TRACK
@@ -895,7 +894,6 @@ export function GrYarisTftCluster({
           </div>
         </div>
 
-        {/* Horizontal stepped RPM bar */}
         <div className="flex flex-col gap-1">
           <div className="flex items-end gap-[2px] h-10 xl:h-12">
             {GR_RPM_SEGMENTS.map((seg) => {
@@ -930,7 +928,6 @@ export function GrYarisTftCluster({
           </div>
         </div>
 
-        {/* 3-column readout */}
         <div
           className="grid grid-cols-[1fr_110px_1fr] sm:grid-cols-[1fr_136px_1fr] gap-2.5 items-stretch pt-1.5 border-t"
           style={{ borderColor: palette.dialRing }}

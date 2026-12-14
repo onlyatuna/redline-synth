@@ -34,6 +34,7 @@ export interface SimTelemetry {
   time0to200: number | null;
   gForce: number;
   exhaustTempC: number;
+  engineTempC: number;
   isLaunchControl: boolean;
   isWheelspin: boolean;
   ignitionStage: IgnitionStage;
@@ -70,6 +71,27 @@ export function getEngineGears(engineId: string): string[] {
   return ['N', ...Object.keys(ENGINES[engineId].gears)];
 }
 
+const ECT_IDLE_POINTS: [number, number][] = [
+  [20, 1.0],
+  [40, 0.56],
+  [60, 0.2],
+  [78, 0.0],
+];
+
+function getEctColdFactor(tempC: number): number {
+  if (tempC <= ECT_IDLE_POINTS[0][0]) return ECT_IDLE_POINTS[0][1];
+  const lastIdx = ECT_IDLE_POINTS.length - 1;
+  if (tempC >= ECT_IDLE_POINTS[lastIdx][0]) return ECT_IDLE_POINTS[lastIdx][1];
+  for (let i = 0; i < lastIdx; i++) {
+    const [t0, f0] = ECT_IDLE_POINTS[i];
+    const [t1, f1] = ECT_IDLE_POINTS[i + 1];
+    if (tempC >= t0 && tempC <= t1) {
+      return f0 + ((tempC - t0) / (t1 - t0)) * (f1 - f0);
+    }
+  }
+  return 0;
+}
+
 export class VehicleSimulation {
   engineId = 'V8-CrossPlane';
   gear = 'N';
@@ -88,7 +110,7 @@ export class VehicleSimulation {
 
   private starterTimer = 0;
   private startupFlareTimer = 0;
-  private coldStartTimer = 0;
+  private engineTempC = 28;
   private sweepTimer = 0;
   private wasLocked = false;
 
@@ -136,7 +158,6 @@ export class VehicleSimulation {
     }
     this.starterTimer = 0.75;
     this.startupFlareTimer = 0;
-    this.coldStartTimer = 0;
     this.rpm = 280;
     this.displayRpm = 280;
     this.isStarted = true;
@@ -146,7 +167,6 @@ export class VehicleSimulation {
   stopEngine(): void {
     this.starterTimer = 0;
     this.startupFlareTimer = 0;
-    this.coldStartTimer = 0;
     this.isStarted = false;
   }
 
@@ -167,9 +187,9 @@ export class VehicleSimulation {
     this.isLaunchControl = false;
     this.isFuelCut = false;
     this.exhaustTempC = this.isStarted ? 310 : 28;
+    this.engineTempC = this.isStarted ? 88 : 28;
     this.starterTimer = 0;
     this.startupFlareTimer = 0;
-    this.coldStartTimer = 0;
     this.isShifting = false;
     this.shiftTimer = 0;
     this.shiftDirection = 0;
@@ -258,11 +278,15 @@ export class VehicleSimulation {
     this.clutch = Math.max(0, Math.min(1, val));
   }
 
+  private getColdProgress(): number {
+    return this.isStarted ? getEctColdFactor(this.engineTempC) : 0;
+  }
+
   getIgnitionStage(): IgnitionStage {
     if (!this.isIgnitionOn && !this.isStarted) return 'OFF';
     if (this.isIgnitionOn && !this.isStarted) return 'IGN ON';
     if (this.starterTimer > 0) return 'CRANKING';
-    if (this.coldStartTimer > 0.3) return 'COLD START';
+    if (this.getColdProgress() > 0.05) return 'COLD START';
     return 'RUNNING';
   }
 
@@ -291,6 +315,7 @@ export class VehicleSimulation {
       time0to200: this.time0to200,
       gForce: this.gForce,
       exhaustTempC: this.exhaustTempC,
+      engineTempC: this.engineTempC,
       isLaunchControl: this.isLaunchControl,
       isWheelspin: this.tireSlip > 0.08,
       ignitionStage: this.getIgnitionStage(),
@@ -353,9 +378,9 @@ export class VehicleSimulation {
       this.starterTimer = Math.max(0, this.starterTimer - dt);
       currentRpm = 290 + Math.sin(nowMs * 0.026) * 38;
       if (this.starterTimer <= 0) {
-        events.startupBark = 1.0;
-        this.startupFlareTimer = 0.55;
-        this.coldStartTimer = 7.0;
+        const coldNow = this.getColdProgress();
+        events.startupBark = 0.65 + 0.35 * coldNow;
+        this.startupFlareTimer = 0.3 + 0.25 * coldNow;
         currentRpm = Math.max(currentRpm, engine.idle * 0.7);
       }
     }
@@ -365,9 +390,12 @@ export class VehicleSimulation {
     if (this.isStarted && !starterStillActive && this.startupFlareTimer > 0) {
       this.startupFlareTimer = Math.max(0, this.startupFlareTimer - dt);
     }
-    if (this.isStarted && !starterStillActive && this.coldStartTimer > 0) {
-      const warmupSpeed = finalThrottleInput > 0.35 ? 2.5 : 1.0;
-      this.coldStartTimer = Math.max(0, this.coldStartTimer - dt * warmupSpeed);
+    if (this.isStarted && !starterStillActive) {
+      const targetCoolant = 90 + finalThrottleInput * 14;
+      const warmRate = dt * (0.26 + finalThrottleInput * 0.45);
+      this.engineTempC += (targetCoolant - this.engineTempC) * Math.min(1, warmRate);
+    } else {
+      this.engineTempC += (28 - this.engineTempC) * Math.min(1, dt * 0.015);
     }
 
     // Shift timer
@@ -589,8 +617,8 @@ export class VehicleSimulation {
       ? 0
       : Math.min(softLimiterCeiling, Math.max(autoThrottleOverride, flareThrottle));
 
-    const coldProgress = this.isStarted ? Math.min(1, this.coldStartTimer / 7.0) : 0;
-    const effectiveIdle = engine.idle + coldProgress * Math.min(650, engine.idle * 0.65);
+    const coldProgress = this.getColdProgress();
+    const effectiveIdle = engine.idle + coldProgress * Math.min(600, engine.idle * 0.65);
 
     const engineTorque = calculateEngineTorque(
       this.engineId,
@@ -851,7 +879,7 @@ export class VehicleSimulation {
         roughness: isLaunchHold ? Math.max(roughness, 0.32) : roughness,
         fuelCut: isIgnitionCut || audioLaunchCut,
         starter: starterStillActive,
-        coldStart: this.coldStartTimer > 0.3,
+        coldStart: coldProgress > 0.05,
         tireSlip: this.tireSlip,
         boost: this.boost,
         overrunPopGain: activeProfile.overrunPopGain * (isLaunchControlActive ? 1.25 : tempPopScale),
