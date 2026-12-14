@@ -575,7 +575,7 @@ export class VehicleSimulation {
 
     // Rev limiter and 2-step hold
     let softLimiterCeiling = 1.0;
-    const launchRpm = Math.round(engine.redline * 0.45);
+    const launchRpm = engine.launchRpm ?? Math.round(engine.redline * 0.45);
     let isLaunchHold = false;
     let audioLaunchCut = false;
 
@@ -639,7 +639,7 @@ export class VehicleSimulation {
         idleWander
     );
 
-    const engineTorque = calculateEngineTorque(
+    const rawEngineTorque = calculateEngineTorque(
       this.engineId,
       currentRpm,
       { ...engine, idle: effectiveIdle },
@@ -647,6 +647,10 @@ export class VehicleSimulation {
       this.isStarted && !starterStillActive,
       gearIdx === 0
     );
+    const engineTorque =
+      engine.turbo && rawEngineTorque > 0
+        ? rawEngineTorque * (0.62 + 0.38 * Math.min(1, this.boost))
+        : rawEngineTorque;
 
     if (this.isFuelCut) {
       if (this.revLimiterCooldown <= 0) {

@@ -26,7 +26,14 @@ export function InstrumentCluster(props: ClusterProps) {
       ? 500
       : props.engineId === 'V8-Supercharged'
         ? 320
-        : 280;
+        : props.engineId === 'V8-FlatPlane' ||
+            props.engineId === 'V12' ||
+            props.engineId === 'V10' ||
+            props.engineId === 'Rotary-4' ||
+            props.engineId === 'V4' ||
+            props.engineId === 'V8-CrossPlane'
+          ? 340
+          : 280;
 
   const sweepMaxRpm =
     props.engineId === 'V8-FlatPlane' ||

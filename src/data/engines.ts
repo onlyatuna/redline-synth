@@ -27,11 +27,13 @@ export interface EngineConfig {
   layout: EngineLayout;
   firingOrder: number[];
   firingAnglesDeg?: number[];
+  bankNumbering?: 'split' | 'odd-even';
   bankPhaseOffsetDeg?: number;
   displacementCc: number;
   turbo: boolean;
   supercharged?: boolean;
   maxBoostBar?: number;
+  launchRpm?: number;
   redline: number;
   idle: number;
   peakTorqueNm: number;
@@ -64,6 +66,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     displacementCc: 1618,
     turbo: true,
     maxBoostBar: 1.7,
+    launchRpm: 3500,
     redline: 7000,
     idle: 700,
     peakTorqueNm: 390,
@@ -109,10 +112,12 @@ export const ENGINES: Record<string, EngineConfig> = {
     strokes: 4,
     layout: 'boxer',
     firingOrder: [1, 3, 2, 4],
+    bankNumbering: 'odd-even',
     bankPhaseOffsetDeg: 40,
     displacementCc: 2457,
     turbo: true,
     maxBoostBar: 1.2,
+    launchRpm: 4000,
     redline: 6700,
     idle: 800,
     peakTorqueNm: 407,
@@ -161,6 +166,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     firingAnglesDeg: [0, 90, 290, 380],
     displacementCc: 1103,
     turbo: false,
+    launchRpm: 9000,
     redline: 14500,
     idle: 1300,
     peakTorqueNm: 124,
@@ -252,6 +258,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     strokes: 4,
     layout: 'v',
     firingOrder: [1, 2, 3, 4, 5, 6],
+    bankNumbering: 'odd-even',
     displacementCc: 3498,
     turbo: false,
     redline: 7500,
@@ -297,8 +304,10 @@ export const ENGINES: Record<string, EngineConfig> = {
     strokes: 4,
     layout: 'v',
     firingOrder: [1, 8, 7, 2, 6, 5, 4, 3],
+    bankNumbering: 'odd-even',
     displacementCc: 6162,
     turbo: false,
+    launchRpm: 4200,
     redline: 6600,
     idle: 600,
     peakTorqueNm: 630,
@@ -344,6 +353,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     firingOrder: [1, 5, 3, 7, 4, 8, 2, 6],
     displacementCc: 4497,
     turbo: false,
+    launchRpm: 4500,
     redline: 9000,
     idle: 750,
     peakTorqueNm: 540,
@@ -389,6 +399,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     firingOrder: [1, 6, 5, 10, 2, 7, 3, 8, 4, 9],
     displacementCc: 4805,
     turbo: false,
+    launchRpm: 4500,
     redline: 9000,
     idle: 900,
     peakTorqueNm: 480,
@@ -434,6 +445,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     firingOrder: [1, 7, 5, 11, 3, 9, 6, 12, 2, 8, 4, 10],
     displacementCc: 6496,
     turbo: false,
+    launchRpm: 4500,
     redline: 8900,
     idle: 670,
     peakTorqueNm: 718,
@@ -445,7 +457,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     drivetrainEfficiency: 0.88,
     maxTractionG: 1.18,
     transmissionType: 'dct',
-    gears: { '1': 3.08, '2': 2.18, '3': 1.63, '4': 1.29, '5': 1.03, '6': 0.84, '7': 0.69 },
+    gears: { '1': 3.334, '2': 2.285, '3': 1.728, '4': 1.369, '5': 1.115, '6': 0.904, '7': 0.703 },
     finalDrive: 4.37,
     idleGain: 0.06,
     torqueCurve: [
@@ -480,6 +492,7 @@ export const ENGINES: Record<string, EngineConfig> = {
     displacementCc: 7993,
     turbo: true,
     maxBoostBar: 1.85,
+    launchRpm: 3200,
     redline: 6750,
     idle: 650,
     peakTorqueNm: 1600,
@@ -523,10 +536,12 @@ export const ENGINES: Record<string, EngineConfig> = {
     strokes: 4,
     layout: 'v',
     firingOrder: [1, 8, 4, 3, 6, 5, 7, 2],
+    bankNumbering: 'odd-even',
     displacementCc: 6166,
     turbo: false,
     supercharged: true,
     maxBoostBar: 0.8,
+    launchRpm: 2800,
     redline: 6200,
     idle: 700,
     peakTorqueNm: 881,

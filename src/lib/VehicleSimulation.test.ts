@@ -62,7 +62,8 @@ describe('VehicleSimulation', () => {
     expect(launchRes.lastResult.telemetry.isLaunchControl).toBe(true);
     expect(launchRes.lastResult.telemetry.boostBar).toBeGreaterThan(0.5);
 
-    const launchRpm = ENGINES['Inline-3'].redline * 0.45;
+    const launchRpm =
+      ENGINES['Inline-3'].launchRpm ?? ENGINES['Inline-3'].redline * 0.45;
     expect(launchRes.lastResult.telemetry.rpm).toBeGreaterThan(launchRpm - 400);
     expect(launchRes.lastResult.telemetry.rpm).toBeLessThan(launchRpm + 300);
 
@@ -71,7 +72,7 @@ describe('VehicleSimulation', () => {
       keyThrottle: true,
       keyBrake: false,
     });
-    expect(accelRes.lastResult.telemetry.speedKmh).toBeGreaterThan(50);
+    expect(accelRes.lastResult.telemetry.speedKmh).toBeGreaterThan(40);
   });
 
   it('automatically shifts from N to 1 and upshifts under WOT, then downshifts under braking', () => {

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ENGINES } from '../../data/engines';
 import { THEME_META } from '../../theme';
-import { calculateHorsepower, interpolateTorqueCurve } from '../../utils/engineUtils';
+import { calculateMetricPs, interpolateTorqueCurve } from '../../utils/engineUtils';
 import { buildMinorTicks, useSpringNeedle, type ClusterProps } from './shared';
 
 // Twin-TFT analog-center cluster
@@ -263,7 +263,7 @@ export function Chiron500Cluster({
   const rpmPct = Math.min(100, (rpm / redline) * 100);
   const w16Curve = ENGINES['W-Engine']?.torqueCurve ?? [];
   const livePs = Math.round(
-    calculateHorsepower(
+    calculateMetricPs(
       interpolateTorqueCurve(w16Curve, rpm) * Math.min(1, 0.08 + boostBar / 1.85),
       rpm
     )
@@ -767,14 +767,29 @@ export function TrackTftCluster({
             })}
           </div>
           <div
-            className="flex justify-between text-[9px] font-mono tabular-nums pt-0.5 border-t"
+            className="relative h-3.5 text-[9px] font-mono tabular-nums pt-0.5 border-t"
             style={{ color: palette.tickMinor, borderColor: palette.dialRing }}
           >
-            <span>0</span>
-            <span>{(maxRpm * 0.25 / 1000).toFixed(1)}k</span>
-            <span>{(maxRpm * 0.5 / 1000).toFixed(1)}k</span>
-            <span>{(maxRpm * 0.75 / 1000).toFixed(1)}k</span>
-            <span style={{ color: palette.redline }}>{(redline / 1000).toFixed(1)}k RL</span>
+            <span className="absolute left-0">0</span>
+            <span
+              className="absolute -translate-x-1/2"
+              style={{ left: `${(0.25 * 100).toFixed(1)}%` }}
+            >
+              {(maxRpm * 0.25 / 1000).toFixed(1)}k
+            </span>
+            <span
+              className="absolute -translate-x-1/2"
+              style={{ left: `${(0.5 * 100).toFixed(1)}%` }}
+            >
+              {(maxRpm * 0.5 / 1000).toFixed(1)}k
+            </span>
+            <span
+              className="absolute -translate-x-1/2 font-semibold"
+              style={{ left: `${(redlineRatio * 100).toFixed(1)}%`, color: palette.redline }}
+            >
+              {(redline / 1000).toFixed(1)}k RL
+            </span>
+            <span className="absolute right-0">{(maxRpm / 1000).toFixed(1)}k</span>
           </div>
         </div>
 
@@ -922,15 +937,20 @@ export function GrYarisTftCluster({
             })}
           </div>
           <div
-            className="flex justify-between text-[9px] font-mono tabular-nums pt-0.5 border-t"
+            className="relative h-3.5 text-[9px] font-mono tabular-nums pt-0.5 border-t"
             style={{ color: palette.tickMinor, borderColor: palette.dialRing }}
           >
-            <span>0</span>
-            <span>2</span>
-            <span>4</span>
-            <span>6</span>
-            <span style={{ color: palette.redline }}>{(redline / 1000).toFixed(0)} RL</span>
-            <span>{(maxRpm / 1000).toFixed(0)}</span>
+            <span className="absolute left-0">0</span>
+            <span className="absolute left-[25%] -translate-x-1/2">2</span>
+            <span className="absolute left-[50%] -translate-x-1/2">4</span>
+            <span className="absolute left-[75%] -translate-x-1/2">6</span>
+            <span
+              className="absolute -translate-x-1/2 font-semibold"
+              style={{ left: `${(redlineRatio * 100).toFixed(1)}%`, color: palette.redline }}
+            >
+              {(redline / 1000).toFixed(0)} RL
+            </span>
+            <span className="absolute right-0">{(maxRpm / 1000).toFixed(0)}</span>
           </div>
         </div>
 

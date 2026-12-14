@@ -317,8 +317,8 @@ export function DualDialCluster(props: ClusterProps) {
               const r1 = ((segStart - 90) * Math.PI) / 180;
               const r2 = ((segEnd - 90) * Math.PI) / 180;
               const radius = 76;
-              const lit = warmRatio < 1 - seg / 7;
-              const ledColor = seg < 2 ? '#ef4444' : '#f59e0b';
+              const lit = seg >= 5 ? true : warmRatio < (seg + 1) / 5;
+              const ledColor = seg >= 5 ? '#ef4444' : '#f59e0b';
               return (
                 <path
                   key={`wu-${seg}`}

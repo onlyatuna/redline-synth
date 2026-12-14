@@ -83,3 +83,7 @@ export function calculateEngineTorque(
 export function calculateHorsepower(torqueNm: number, rpm: number): number {
   return Math.max(0, (torqueNm * rpm) / 7127);
 }
+
+export function calculateMetricPs(torqueNm: number, rpm: number): number {
+  return Math.max(0, (torqueNm * rpm) / 7023.5);
+}

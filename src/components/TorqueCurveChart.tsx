@@ -10,7 +10,7 @@ import {
   ReferenceDot,
 } from 'recharts';
 import { ENGINES } from '../data/engines';
-import { calculateEngineTorque, calculateHorsepower } from '../utils/engineUtils';
+import { calculateEngineTorque, calculateMetricPs } from '../utils/engineUtils';
 import { THEME_META, type ClusterTheme } from '../theme';
 
 interface TorqueCurveChartProps {
@@ -30,7 +30,7 @@ export const TorqueCurveChart = memo(
       const step = Math.max(200, Math.round(engine.redline / 35 / 50) * 50);
       for (let rpm = 0; rpm <= engine.redline + 400; rpm += step) {
         const torque = Math.max(0, calculateEngineTorque(engineType, rpm, engine, 1.0, true));
-        const hp = calculateHorsepower(torque, rpm);
+        const hp = calculateMetricPs(torque, rpm);
         points.push({
           rpm,
           torque: Math.round(torque),

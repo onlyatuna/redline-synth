@@ -108,10 +108,16 @@ describe('buildVoiceSpec', () => {
     }
   });
 
-  it('produces uneven UEL firing gaps for Boxer-4 due to bankPhaseOffsetDeg', () => {
+  it('produces uneven UEL firing gaps and [0,0,1,1] banks for Boxer-4', () => {
     const spec = buildVoiceSpec(ENGINES['Boxer-4']);
+    expect(spec.banks).toEqual([0, 0, 1, 1]);
     const uniqueGaps = new Set(spec.gaps.map((g) => Number(g.toFixed(4))));
-    expect(uniqueGaps.size).toBeGreaterThan(1);
+    expect(uniqueGaps.size).toBe(3);
+  });
+
+  it('assigns odd/even cylinder banks for V6 and V8-CrossPlane', () => {
+    expect(buildVoiceSpec(ENGINES['V6']).banks).toEqual([0, 1, 0, 1, 0, 1]);
+    expect(buildVoiceSpec(ENGINES['V8-CrossPlane']).banks).toEqual([0, 1, 0, 1, 1, 0, 1, 0]);
   });
 
   it('produces uneven Twin-Pulse firing gaps for V4 due to firingAnglesDeg', () => {

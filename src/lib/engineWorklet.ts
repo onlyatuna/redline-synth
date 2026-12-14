@@ -48,19 +48,19 @@ export function buildVoiceSpec(config: EngineConfig): EngineVoiceSpec {
       : order.map((_, i) => (i * cycle) / n);
   const banksRaw = order.map((cylNum, i) => {
     if (n < 2) return 0;
+    if (config.bankNumbering === 'odd-even' || config.layout === 'boxer') {
+      return cylNum % 2 === 0 ? 1 : 0;
+    }
     if (config.layout === 'v' || config.layout === 'w') {
       if (n === 2) return i % 2;
       return cylNum > Math.ceil(n / 2) ? 1 : 0;
-    }
-    if (config.layout === 'boxer') {
-      return i % 2;
     }
     return 0;
   });
 
   const phaseOffset =
     config.layout === 'boxer' && config.bankPhaseOffsetDeg && n >= 4
-      ? order.map((_, i) => (i % 2 === 1 ? config.bankPhaseOffsetDeg! : 0))
+      ? order.map((_, i) => (banksRaw[i] === 1 ? config.bankPhaseOffsetDeg! : 0))
       : order.map(() => 0);
 
   const sorted = rawAngles
