@@ -51,7 +51,7 @@ describe('VehicleSimulation', () => {
     sim.switchEngine('Inline-3'); // turbo engine
     sim.driveMode = 'sport';
     sim.startEngine();
-    stepSeconds(sim, 0.85);
+    stepSeconds(sim, 1.0);
 
     sim.shiftTo('1');
     const launchRes = stepSeconds(sim, 1.2, {
@@ -79,7 +79,7 @@ describe('VehicleSimulation', () => {
     const sim = new VehicleSimulation();
     sim.driveMode = 'race';
     sim.startEngine();
-    stepSeconds(sim, 0.85);
+    stepSeconds(sim, 1.0);
 
     const wot = stepSeconds(sim, 4.5, { ...IDLE_INPUT, keyThrottle: true });
     expect(Number(wot.lastResult.telemetry.gear)).toBeGreaterThanOrEqual(2);
@@ -106,7 +106,7 @@ describe('VehicleSimulation', () => {
     sim.autoTransmission = false;
     sim.autoClutch = false;
     sim.startEngine();
-    stepSeconds(sim, 0.85);
+    stepSeconds(sim, 1.0);
 
     sim.shiftTo('6');
     const res = stepSeconds(sim, 1.0, IDLE_INPUT);
@@ -147,7 +147,7 @@ describe('VehicleSimulation', () => {
     const sim = new VehicleSimulation();
     sim.switchEngine('V8-Supercharged');
     sim.startEngine();
-    stepSeconds(sim, 0.85);
+    stepSeconds(sim, 1.0);
 
     const onThrottle = stepSeconds(sim, 1.0, { ...IDLE_INPUT, keyThrottle: true });
     expect(onThrottle.lastResult.telemetry.boostBar).toBeGreaterThan(0.3);
@@ -344,5 +344,36 @@ describe('VehicleSimulation', () => {
     const afterOff = stepSeconds(sim, 2.0, IDLE_INPUT).lastResult.telemetry;
     const offDrop = afterDfco.exhaustTempC - afterOff.exhaustTempC;
     expect(dfcoDrop).toBeGreaterThan(offDrop * 2);
+  });
+
+  it('keeps supercharged/NA launch hold steady without sparkCut and separates ABS from wheelspin', () => {
+    const scSim = new VehicleSimulation();
+    scSim.switchEngine('V8-Supercharged');
+    scSim.driveMode = 'race';
+    scSim.startEngine();
+    stepSeconds(scSim, 1.15);
+    scSim.shiftTo('1');
+
+    let sawScSparkCut = false;
+    let nowMs = 1000;
+    for (let i = 0; i < 90; i++) {
+      nowMs += 1000 / 60;
+      const res = scSim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyThrottle: true, keyBrake: true });
+      if (res.audio.sparkCut) sawScSparkCut = true;
+    }
+    expect(sawScSparkCut).toBe(false);
+
+    // Accelerate with TCS ON then slam brakes to verify ABS chirp without WHEELSPIN flag
+    stepSeconds(scSim, 2.2, { ...IDLE_INPUT, keyThrottle: true });
+    let maxAbsSlip = 0;
+    let sawFalseWheelspin = false;
+    for (let i = 0; i < 60; i++) {
+      nowMs += 1000 / 60;
+      const res = scSim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyBrake: true });
+      maxAbsSlip = Math.max(maxAbsSlip, res.audio.tireSlip ?? 0);
+      if (res.telemetry.isWheelspin) sawFalseWheelspin = true;
+    }
+    expect(maxAbsSlip).toBeGreaterThan(0.08);
+    expect(sawFalseWheelspin).toBe(false);
   });
 });

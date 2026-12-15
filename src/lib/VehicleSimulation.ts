@@ -133,6 +133,9 @@ export class VehicleSimulation {
   private absCycle = 0;
   private exhaustTempC = 28;
   private tireSlip = 0;
+  private accelTireSlip = 0;
+  private brakeTireSlip = 0;
+  private wasSpinning = false;
   private prevSpeed = 0;
   private gForce = 0;
   private runActive = false;
@@ -177,6 +180,7 @@ export class VehicleSimulation {
     this.isTcsActive = false;
     this.tcsCutCycle = 0;
     this.absCycle = 0;
+    this.wasSpinning = false;
   }
 
   switchEngine(newEngineId: string): SimTelemetry {
@@ -188,6 +192,9 @@ export class VehicleSimulation {
     this.torqueTransferred = 0;
     this.boost = 0;
     this.tireSlip = 0;
+    this.accelTireSlip = 0;
+    this.brakeTireSlip = 0;
+    this.wasSpinning = false;
     this.runActive = false;
     this.runTime = 0;
     this.time0to100 = null;
@@ -343,7 +350,7 @@ export class VehicleSimulation {
       exhaustTempC: this.exhaustTempC,
       engineTempC: this.engineTempC,
       isLaunchControl: this.isLaunchControl,
-      isWheelspin: this.tireSlip > 0.08,
+      isWheelspin: this.accelTireSlip > 0.08,
       isTcsActive: this.isTcsActive,
       ignitionStage: this.getIgnitionStage(),
       isIgnitionOn: this.isIgnitionOn,
@@ -558,7 +565,11 @@ export class VehicleSimulation {
             (currentRpm - (engine.idle + 50)) /
               Math.max(350, launchTargetRpm - (engine.idle + 50))
           );
-          clutchEngagement = t * 0.55;
+          const speedBlend = Math.pow(
+            Math.min(1, Math.max(0, drivetrainRpm / Math.max(1, lockSafeRpm))),
+            4
+          );
+          clutchEngagement = t * (0.55 + 0.45 * speedBlend);
         }
       } else {
         clutchEngagement = 1.0;
@@ -610,6 +621,7 @@ export class VehicleSimulation {
     // Rev limiter and 2-step hold
     let softLimiterCeiling = 1.0;
     const launchRpm = engine.launchRpm ?? Math.round(engine.redline * 0.45);
+    const hasTwoStepCut = engine.turbo || engine.layout === 'rotary';
     let isLaunchHold = false;
     let audioLaunchCut = false;
 
@@ -618,8 +630,15 @@ export class VehicleSimulation {
       if (currentRpm >= launchRpm - 180) {
         isLaunchHold = true;
         softLimiterCeiling = 0.25;
-        this.launchCycle = (this.launchCycle + dt) % 0.062;
-        audioLaunchCut = this.launchCycle < 0.062 * 0.38;
+        if (hasTwoStepCut) {
+          const lcPeriod =
+            engine.layout === 'rotary' ? 0.036 : engine.id === 'W-Engine' ? 0.085 : 0.062;
+          const lcDuty = engine.layout === 'rotary' ? 0.3 : 0.38;
+          this.launchCycle = (this.launchCycle + dt) % lcPeriod;
+          audioLaunchCut = this.launchCycle < lcPeriod * lcDuty;
+        } else {
+          this.launchCycle = 0;
+        }
       } else {
         this.launchCycle = 0;
       }
@@ -719,8 +738,9 @@ export class VehicleSimulation {
     if (this.virtualSpeed > 2.5 && brakeDemandG > maxBrakeG) {
       const speedFactor = Math.min(1, this.virtualSpeed / 12);
       if (this.tcsEnabled) {
-        this.absCycle = (this.absCycle + dt) % 0.085;
-        brakeSlipTarget = (this.absCycle < 0.035 ? 0.22 : 0) * speedFactor;
+        const absPeriod = Math.max(0.058, Math.min(0.12, 0.115 - (this.virtualSpeed / 60) * 0.05));
+        this.absCycle = (this.absCycle + dt) % absPeriod;
+        brakeSlipTarget = (this.absCycle < absPeriod * 0.42 ? 0.42 : 0) * speedFactor;
       } else {
         this.absCycle = 0;
         brakeSlipTarget =
@@ -752,7 +772,10 @@ export class VehicleSimulation {
     if (clutchEngagement > 0.8 && gearIdx > 0 && engineTorque > 0) {
       const rawWheelForce = (engineTorque * engine.drivetrainEfficiency * totalRatio) / wheelRadius;
       const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
-      if (rawWheelForce > maxTractionForce * 1.02) {
+      const spinEnterThreshold = this.wasSpinning
+        ? maxTractionForce * (1 - 0.18 * this.accelTireSlip)
+        : maxTractionForce * 1.02;
+      if (rawWheelForce > spinEnterThreshold) {
         if (this.tcsEnabled) {
           tcsIntervening = true;
         } else {
@@ -767,6 +790,7 @@ export class VehicleSimulation {
         }
       }
     }
+    this.wasSpinning = isSpinning;
 
     const isLocked =
       !isSpinning && Math.abs(deltaRpm) < lockThreshold && clutchEngagement > 0.8 && gearIdx > 0;
@@ -831,7 +855,23 @@ export class VehicleSimulation {
         const subSlipFactor = Math.max(-1, Math.min(1, subDelta / 280));
         const subTorque = subSlipFactor * clutchCapacity;
 
-        let subEngAcc = ((engineTorque - subTorque) / effectiveEngineInertia) * RAD_TO_RPM;
+        let engineLoadTorque = subTorque;
+        const maxTractionTorque =
+          gearIdx > 0
+            ? (VEHICLE_MASS * 9.81 * engine.maxTractionG * wheelRadius) / totalRatio
+            : 0;
+        const rawDriveTorque = subTorque > 0 ? subTorque * engine.drivetrainEfficiency : subTorque;
+        if (
+          gearIdx > 0 &&
+          !this.tcsEnabled &&
+          clutchEngagement > 0.25 &&
+          rawDriveTorque > maxTractionTorque * 1.02
+        ) {
+          engineLoadTorque =
+            (maxTractionTorque / engine.drivetrainEfficiency) * (1 - 0.18 * this.accelTireSlip);
+        }
+
+        let subEngAcc = ((engineTorque - engineLoadTorque) / effectiveEngineInertia) * RAD_TO_RPM;
         if (gearIdx === 0 || this.clutch > 0.5) {
           const engineScale = engine.peakTorqueNm / 500;
           const dampingLowRpmReduction = subRpm < 1000 ? subRpm / 1000 : 1.0;
@@ -848,9 +888,6 @@ export class VehicleSimulation {
 
         if (gearIdx > 0) {
           const roadLoadTorque = (roadLoadForceN * wheelRadius) / totalRatio;
-          const maxTractionTorque =
-            (VEHICLE_MASS * 9.81 * engine.maxTractionG * wheelRadius) / totalRatio;
-          const rawDriveTorque = subTorque > 0 ? subTorque * engine.drivetrainEfficiency : subTorque;
           if (clutchEngagement > 0.25 && rawDriveTorque > maxTractionTorque * 1.02) {
             if (this.tcsEnabled) {
               tcsIntervening = true;
@@ -900,8 +937,11 @@ export class VehicleSimulation {
     } else {
       this.tcsCutCycle = 0;
     }
-    const combinedSlipTarget = Math.max(spinSlipTarget, launchSlipTarget, brakeSlipTarget);
-    this.tireSlip += (combinedSlipTarget - this.tireSlip) * Math.min(1, dt * 10);
+    const accelSlipTarget = Math.max(spinSlipTarget, launchSlipTarget);
+    this.accelTireSlip += (accelSlipTarget - this.accelTireSlip) * Math.min(1, dt * 10);
+    const brakeRate = brakeSlipTarget > this.brakeTireSlip ? 35 : 24;
+    this.brakeTireSlip += (brakeSlipTarget - this.brakeTireSlip) * Math.min(1, dt * brakeRate);
+    this.tireSlip = Math.max(this.accelTireSlip, this.brakeTireSlip);
 
     // Stall detection and off-state decay
     if (this.isStarted && !starterStillActive) {
@@ -948,7 +988,13 @@ export class VehicleSimulation {
     } else {
       const boostHeat =
         engine.turbo || engine.supercharged ? this.boost * egtProfile.boostSpanC : 0;
-      const antiLagHeat = isLaunchHold ? 85 : this.ignitionCutTimer > 0 ? 45 : 0;
+      const antiLagHeat = isLaunchHold
+        ? hasTwoStepCut
+          ? 85
+          : 20
+        : this.ignitionCutTimer > 0
+          ? 45
+          : 0;
       targetTemp =
         egtProfile.idleC +
         thermalLoad * egtProfile.loadSpanC +
@@ -1006,13 +1052,21 @@ export class VehicleSimulation {
     const isShiftCutActive =
       this.ignitionCutTimer > 0 || (this.isShifting && this.shiftDirection === 1);
 
+    const lcPopMult = isLaunchControlActive
+      ? engine.id === 'W-Engine'
+        ? 0.45
+        : hasTwoStepCut
+          ? 1.25
+          : 0.35
+      : tempPopScale;
+
     return {
       telemetry: this.getTelemetry(),
       audio: {
         rpm: currentRpm,
         throttle: isLaunchHold ? Math.max(0.55, tcsAudioThrottle) : tcsAudioThrottle,
         load: tcsIntervening ? loadRatio * 0.7 : loadRatio,
-        roughness: isLaunchHold ? Math.max(roughness, 0.32) : roughness,
+        roughness: isLaunchHold ? Math.max(roughness, hasTwoStepCut ? 0.32 : 0.16) : roughness,
         fuelCut: (this.isFuelCut && !isRaceSparkLimiter) || this.ignitionCutTimer > 0,
         sparkCut: audioLaunchCut || isRaceSparkLimiter,
         shiftCut: isShiftCutActive,
@@ -1020,7 +1074,7 @@ export class VehicleSimulation {
         coldStart: coldProgress > 0.05,
         tireSlip: this.tireSlip,
         boost: this.boost,
-        overrunPopGain: activeProfile.overrunPopGain * (isLaunchControlActive ? 1.25 : tempPopScale),
+        overrunPopGain: activeProfile.overrunPopGain * lcPopMult,
       },
       events,
       hapticsActiveRpmRatio:
