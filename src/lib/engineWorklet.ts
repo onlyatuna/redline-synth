@@ -739,8 +739,9 @@ function createVoiceDsp(sampleRate, spec) {
           const ringSaw = 2 * ringPhase - 1;
           const ringTri = 1 - 4 * Math.abs(ringPhase - 0.5);
           const ringMesh = softClip(ringSaw * 0.7 + ringTri * 0.45) * 0.34;
-          const planetaryMesh = sin(TWO_PI * motorPhase) * 0.16;
-          const commBrush = sin(TWO_PI * commPhase) * 0.09;
+          const planetaryMesh =
+            softClip(sin(TWO_PI * motorPhase) * 1.3 + sin(TWO_PI * 2 * motorPhase) * 0.35) * 0.09;
+          const commBrush = sin(TWO_PI * commPhase) * 0.05;
 
           const stNoise = rand();
           const solenoidClick = starterClock < 0.018 ? exp(-starterClock / 0.005) * 0.85 : 0;
