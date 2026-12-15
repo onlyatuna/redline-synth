@@ -1,4 +1,5 @@
 import type { EngineConfig } from '../data/engines';
+import { getCrankProfile } from '../utils/engineUtils';
 
 export const VOICE_FLAGS = {
   MUTE: 1,
@@ -26,6 +27,11 @@ export interface EngineVoiceSpec {
   lope: number;
   turbo: number;
   supercharged: number;
+  crankRpm: number;
+  bovFlutterDepth: number;
+  isRotary: number;
+  outLpfHz: number;
+  muffleMaxHz: number;
   burstRate: number;
   tailRate: number;
   burstGain: number;
@@ -93,6 +99,16 @@ export function buildVoiceSpec(config: EngineConfig): EngineVoiceSpec {
     lope: config.audio.lope,
     turbo: config.turbo ? 1 : 0,
     supercharged: config.supercharged ? 1 : 0,
+    crankRpm: getCrankProfile(config).crankRpm,
+    bovFlutterDepth: config.id === 'W-Engine' ? 0.15 : 0.75,
+    isRotary: config.layout === 'rotary' ? 1 : 0,
+    outLpfHz:
+      config.redline >= 8500 || config.supercharged
+        ? 6200
+        : config.redline >= 7000
+          ? 5400
+          : 4800,
+    muffleMaxHz: config.redline >= 8500 || config.supercharged ? 4800 : 4000,
     burstRate: config.overrun.burstRate,
     tailRate: config.overrun.tailRate,
     burstGain: config.overrun.burstGain,
@@ -140,6 +156,11 @@ function createVoiceDsp(sampleRate, spec) {
   const hasTurbo = spec.turbo ? 1 : 0;
   const hasSupercharger = spec.supercharged ? 1 : 0;
   const firesPerRev = spec.firesPerRev || 4;
+  const crankRpm = spec.crankRpm || 215;
+  const bovFlutterDepth = spec.bovFlutterDepth ?? 0.75;
+  const isRotary = spec.isRotary ? 1 : 0;
+  const outLpfHz = spec.outLpfHz || 5000;
+  const muffleMaxHz = spec.muffleMaxHz || 4200;
   const hasMech = spec.mech ? 1 : 0;
   const burstRate = spec.burstRate ?? 1.0;
   const tailRate = spec.tailRate ?? 0.85;
@@ -182,7 +203,9 @@ function createVoiceDsp(sampleRate, spec) {
   // 13: Out R HPF (117)
   // 14: Out L LPF (126)
   // 15: Out R LPF (135)
-  const bq = new Float64Array(144);
+  // 16: Brap noise LP (144)
+  // 17: Bark noise LP (153)
+  const bq = new Float64Array(162);
   function setBiquad(offset, type, freq, q) {
     const clampedFreq = min(max(freq, 20), sampleRate * 0.44);
     const w0 = (TWO_PI * clampedFreq) / sampleRate;
@@ -232,8 +255,10 @@ function createVoiceDsp(sampleRate, spec) {
   setBiquad(99, 0, 2200, 0.7);
   setBiquad(108, 2, spec.hp || 50, 0.7);
   setBiquad(117, 2, spec.hp || 50, 0.7);
-  setBiquad(126, 0, 3600, 0.65);
-  setBiquad(135, 0, 3600, 0.65);
+  setBiquad(126, 0, outLpfHz, 0.65);
+  setBiquad(135, 0, outLpfHz, 0.65);
+  setBiquad(144, 0, min(2800, max(900, pipeHz * 14)), 0.85);
+  setBiquad(153, 0, min(3200, max(1100, pipeHz * 16)), 0.8);
   for (let bank = 0; bank < 2; bank++) {
     const bankMult = bank ? 1.07 : 1.0;
     setBiquad(bank * 36, 1, pipeHz * bankMult, 1.1);
@@ -306,23 +331,27 @@ function createVoiceDsp(sampleRate, spec) {
   let decelFade = 0;
   let tubeFeedback = 0.58;
   let starterPhase = 0;
+  let starterCylPos = 0;
+  let starterCylIdx = 0;
+  let compThumpPhase = 0;
   let crankRevPhase = 0;
   let ringPhase = 0;
   let motorPhase = 0;
   let commPhase = 0;
   let starterClock = 0;
+  let starterSpinDownEnv = 0;
   let wasStarter = false;
   let stLp = 0;
   let stHp = 0;
   let stHpPrev = 0;
   let coldEnv = 0;
 
-  const crankRpm = n >= 10 ? 230 : n >= 6 ? 210 : 195;
   const crankRevHz = crankRpm / 60;
   const compHz = crankRevHz * firesPerRev;
   const gmfRingBase = crankRevHz * 114;
-  const gmfInternalBase = crankRevHz * 15 * 12;
+  const gmfInternalBase = crankRevHz * 380;
   const commBase = gmfInternalBase * 1.85;
+  const starterSpinDownDecay = exp(-1 / (0.09 * sampleRate));
   let barkEnv = 0, barkClock = 0, barkAmp = 0;
   let fundPhase = 0;
   let raspEnv = 0;
@@ -486,12 +515,12 @@ function createVoiceDsp(sampleRate, spec) {
           const slowTime = min(0.018, max(0.0012, 0.42 / fireHz));
           decaySlow = exp(-1 / (slowTime * sampleRate));
           decayFast = exp(-(1 / slowTime + 1 / 0.0006) / sampleRate);
-          decayRasp = exp(-1 / (sampleRate * min(0.002, max(0.0004, 0.22 / fireHz))));
+          decayRasp = exp(-1 / (sampleRate * min(0.002, max(0.00035, (0.22 - 0.04 * coldEnv) / fireHz))));
 
           const loadBoost = smoothLoad * 0.35;
           coldEnv += ((isColdStart ? 1 : 0) - coldEnv) * coldAlpha;
           const muffleHz = min(
-            3000,
+            muffleMaxHz,
             max(
               240,
               muffleBaseHz *
@@ -504,7 +533,7 @@ function createVoiceDsp(sampleRate, spec) {
             lastMuffleHz = muffleHz;
             for (let bank = 0; bank < 2; bank++) {
               setBiquad(bank * 36 + 18, 0, muffleHz, 0.65);
-              setBiquad(bank * 36 + 27, 0, min(3000, muffleHz * 1.35), 0.65);
+              setBiquad(bank * 36 + 27, 0, min(muffleMaxHz, muffleHz * 1.35), 0.65);
             }
           }
 
@@ -520,7 +549,7 @@ function createVoiceDsp(sampleRate, spec) {
 
           tubeFeedback = 0.58 + 0.14 * smoothThr;
           decelFade = (1 - smoothThr) * min(1, max(0, (rpmRatio - 0.35) * 3));
-          raspEnv = max(0.22 * coldEnv, min(1, smoothThr * 0.9 + max(0, rpmRatio - 0.22) * 0.75));
+          raspEnv = max(0.28 * coldEnv, min(1, smoothThr * 0.9 + max(0, rpmRatio - 0.22) * 0.75));
           mechEnv = min(1, max(0, (rpmRatio - 0.18) * 2.5));
           const raspIntensity = raspGain * (0.75 + 0.45 * exhaustOpen);
           raspSatDrive = (1.35 - 0.35 * smoothThr) * raspIntensity * (0.15 + 0.85 * raspEnv);
@@ -552,10 +581,10 @@ function createVoiceDsp(sampleRate, spec) {
             }
           }
 
-          if (hasTurbo) {
+          if (hasTurbo || hasSupercharger) {
             const targetBoost = min(1.2, max(0, params[6]));
             boost += (targetBoost - boost) * (1 - exp(-CTRL_DT / 0.05));
-            if (rawThr < 0.15 && simTime - lastLiftTime < CTRL_DT * 1.5 && boost > 0.25) {
+            if (hasTurbo && rawThr < 0.15 && simTime - lastLiftTime < CTRL_DT * 1.5 && boost > 0.25) {
               bovEnv = boost * turboGain;
               bovClock = 0;
             }
@@ -568,15 +597,24 @@ function createVoiceDsp(sampleRate, spec) {
           if (!wasStarter) {
             starterClock = 0;
             starterPhase = 0;
+            starterCylPos = 0;
+            starterCylIdx = 0;
+            compThumpPhase = 0;
             crankRevPhase = 0;
             ringPhase = 0;
             motorPhase = 0;
             commPhase = 0;
+            starterSpinDownEnv = 0;
           }
           wasStarter = true;
 
-          starterPhase += compHz * INV_SR;
-          if (starterPhase >= 1) starterPhase -= 1;
+          starterCylPos += crankRevHz * (360 / spec.cycle) * INV_SR;
+          const activeStarterGap = max(0.01, gaps[starterCylIdx]);
+          if (starterCylPos >= activeStarterGap) {
+            starterCylPos -= activeStarterGap;
+            starterCylIdx = starterCylIdx + 1 < n ? starterCylIdx + 1 : 0;
+          }
+          starterPhase = min(1, starterCylPos / max(0.01, gaps[starterCylIdx]));
           crankRevPhase += crankRevHz * INV_SR;
           if (crankRevPhase >= 1) crankRevPhase -= 1;
 
@@ -591,11 +629,13 @@ function createVoiceDsp(sampleRate, spec) {
           if (motorPhase >= 1) motorPhase -= 1;
           commPhase += commBase * speedMod * INV_SR;
           if (commPhase >= 1) commPhase -= 1;
+          compThumpPhase += (52 + 28 * compLoad) * INV_SR;
+          if (compThumpPhase >= 1) compThumpPhase -= 1;
 
           const ringSaw = 2 * ringPhase - 1;
           const ringTri = 1 - 4 * Math.abs(ringPhase - 0.5);
           const ringMesh = softClip(ringSaw * 0.7 + ringTri * 0.45) * 0.34;
-          const planetaryMesh = sin(TWO_PI * motorPhase) * 0.14;
+          const planetaryMesh = sin(TWO_PI * motorPhase) * 0.16;
           const commBrush = sin(TWO_PI * commPhase) * 0.09;
 
           const stNoise = rand();
@@ -607,12 +647,30 @@ function createVoiceDsp(sampleRate, spec) {
           stHp = stHpAlpha * (stHp + stLp - stHpPrev);
           stHpPrev = stLp;
 
-          const compThump = sin(TWO_PI * 125 * starterPhase) * compLoad * 0.04;
+          const compThump = sin(TWO_PI * compThumpPhase) * compLoad * 0.14;
           starterSig = stHp + compThump;
           starterClock += INV_SR;
         } else {
+          if (wasStarter) {
+            starterSpinDownEnv = 1;
+          }
           wasStarter = false;
+          if (starterSpinDownEnv > 0.004) {
+            const spinRate = 0.35 + 0.65 * starterSpinDownEnv;
+            motorPhase += gmfInternalBase * spinRate * INV_SR;
+            if (motorPhase >= 1) motorPhase -= 1;
+            commPhase += commBase * spinRate * INV_SR;
+            if (commPhase >= 1) commPhase -= 1;
+            starterSig =
+              (sin(TWO_PI * motorPhase) * 0.1 + sin(TWO_PI * commPhase) * 0.05) *
+              starterSpinDownEnv;
+            starterSpinDownEnv *= starterSpinDownDecay;
+          }
         }
+
+        const starterFireBlend = isStarter
+          ? min(1, max(0, (smoothRpm - crankRpm * 1.15) / max(120, idleRpm * 0.45)))
+          : 1;
 
         // Crank phase and cylinder firing
         crankPos += phaseStep;
@@ -624,9 +682,18 @@ function createVoiceDsp(sampleRate, spec) {
             cylTimeTol[cylCursor] *
             (1 + (0.004 + 0.02 * idleFactor + 0.02 * rough) * rand());
 
-          const lopeJitter = smoothRpm < idleRpm * 1.5 ? 1 + (lopeAmt + 0.18 * coldEnv) * 0.9 * rand() : 1;
+          const rotaryBrap = isRotary && idleFactor > 0.2 ? 1 + 0.16 * idleFactor * sin(TWO_PI * 3.8 * simTime) : 1;
+          const lopeJitter =
+            (smoothRpm < idleRpm * 1.5 ? 1 + (lopeAmt + 0.18 * coldEnv) * 0.9 * rand() : 1) *
+            rotaryBrap;
+          const barkBoost = !isStarter && barkEnv > 0.01 ? 1 + 0.55 * barkEnv * barkAmp : 1;
           let fireAmp =
-            (isStarter ? 0 : isFuelCut ? 0.42 : 0.52 + 0.48 * smoothThr + 0.15 * smoothLoad) *
+            (isStarter
+              ? starterFireBlend * 0.65
+              : isFuelCut
+                ? 0.42
+                : 0.52 + 0.48 * smoothThr + 0.15 * smoothLoad) *
+            barkBoost *
             (1 - 0.55 * decelFade) *
             pulseGainScale *
             cylGainTol[cylCursor] *
@@ -753,7 +820,7 @@ function createVoiceDsp(sampleRate, spec) {
           bovEnv *= bovDecay;
           bovClock += INV_SR;
           const flutterHalf = 0.5 + 0.5 * sin(TWO_PI * 14.5 * bovClock);
-          const flutter = 0.25 + 0.75 * flutterHalf * flutterHalf;
+          const flutter = (1 - bovFlutterDepth) + bovFlutterDepth * flutterHalf * flutterHalf;
           const tNoise = rand();
           aux +=
             (boost * (sin(TWO_PI * turboPhase) * 0.018 + runBiquad(81, tNoise) * 0.15) * 0.8 +
@@ -762,12 +829,16 @@ function createVoiceDsp(sampleRate, spec) {
         }
 
         if (hasSupercharger && turboGain > 0.001) {
-          scPhase += (1100 + 5400 * rpmRatio) * INV_SR;
+          const scFundHz = max(40, (smoothRpm / 60) * 2.36 * 3);
+          scPhase += scFundHz * INV_SR;
           if (scPhase >= 1) scPhase -= 1;
+          const scGate = max(0, min(1, (smoothThr - 0.1) * 1.4)) * (0.25 + 0.75 * min(1, boost));
           aux +=
-            (sin(TWO_PI * scPhase) * 0.65 + sin(TWO_PI * 2 * scPhase) * 0.25) *
-            (0.015 + 0.095 * smoothThr) *
-            (0.3 + 0.7 * rpmRatio) *
+            (sin(TWO_PI * 2 * scPhase) * 0.5 +
+              sin(TWO_PI * 3 * scPhase) * 0.32 +
+              sin(TWO_PI * 4 * scPhase) * 0.18) *
+            scGate *
+            0.12 *
             turboGain;
         }
 
@@ -790,18 +861,20 @@ function createVoiceDsp(sampleRate, spec) {
 
         let brapSig = 0;
         if (brapEnv > 0.001) {
+          const brapHz = min(200, max(65, pipeHz * 0.85));
           brapSig =
-            sin(TWO_PI * 65 * brapClock) * exp(-brapClock / 0.032) * brapAmp * 0.5 +
-            runBiquad(99, noiseSample) * brapEnv * brapAmp * 0.35;
+            sin(TWO_PI * brapHz * brapClock) * exp(-brapClock / 0.032) * brapAmp * 0.42 +
+            runBiquad(144, noiseSample) * brapEnv * brapAmp * 0.35;
           brapEnv *= brapDecay;
           brapClock += INV_SR;
         }
 
         let barkSig = 0;
         if (barkEnv > 0.001) {
+          const barkHz = min(210, max(58, pipeHz * 0.92));
           barkSig =
-            (sin(TWO_PI * 82 * barkClock) * exp(-barkClock / 0.085) * 0.55 +
-              runBiquad(99, noiseSample) * barkEnv * 0.42) *
+            (sin(TWO_PI * barkHz * barkClock) * exp(-barkClock / 0.085) * 0.48 +
+              runBiquad(153, noiseSample) * barkEnv * 0.42) *
             barkAmp;
           barkEnv *= barkDecay;
           barkClock += INV_SR;

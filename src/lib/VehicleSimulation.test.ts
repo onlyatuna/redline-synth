@@ -38,11 +38,11 @@ describe('VehicleSimulation', () => {
     sim.startEngine();
     expect(sim.getIgnitionStage()).toBe('CRANKING');
 
-    const afterCrank = stepSeconds(sim, 0.8);
+    const afterCrank = stepSeconds(sim, 1.15);
     expect(afterCrank.barkCount).toBe(1);
     expect(afterCrank.lastResult.telemetry.ignitionStage).toBe('COLD START');
 
-    const afterWarmup = stepSeconds(sim, 7.2);
+    const afterWarmup = stepSeconds(sim, 26.0);
     expect(afterWarmup.lastResult.telemetry.ignitionStage).toBe('RUNNING');
   });
 
@@ -134,7 +134,7 @@ describe('VehicleSimulation', () => {
 
     sim.startEngine();
     expect(sim.getIgnitionStage()).toBe('CRANKING');
-    stepSeconds(sim, 0.85);
+    stepSeconds(sim, 1.15);
     expect(sim.getIgnitionStage()).toBe('COLD START');
 
     sim.turnIgnitionOff();
@@ -175,12 +175,12 @@ describe('VehicleSimulation', () => {
     const baseIdle = ENGINES[sim.engineId].idle;
 
     sim.startEngine();
-    stepSeconds(sim, 0.85);
+    stepSeconds(sim, 1.15);
     const coldIdle = stepSeconds(sim, 0.6).lastResult.telemetry;
     expect(coldIdle.engineTempC).toBeLessThan(45);
     expect(coldIdle.rpm).toBeGreaterThan(baseIdle + 150);
 
-    const warmed = stepSeconds(sim, 8.0).lastResult.telemetry;
+    const warmed = stepSeconds(sim, 26.0).lastResult.telemetry;
     expect(warmed.engineTempC).toBeGreaterThanOrEqual(78);
     expect(warmed.ignitionStage).toBe('RUNNING');
     expect(warmed.rpm).toBeLessThan(baseIdle + 65);
@@ -231,5 +231,35 @@ describe('VehicleSimulation', () => {
     const tcsOff = runFirstGearWot(false);
     expect(tcsOff.sawTcsActive).toBe(false);
     expect(tcsOff.maxTireSlip).toBeGreaterThan(0.01);
+  });
+
+  it('triggers upshiftBrap only on DCT/AMT/quickshifter and scales crank RPM by engine type', () => {
+    const mtSim = new VehicleSimulation();
+    mtSim.switchEngine('V8-CrossPlane');
+    mtSim.driveMode = 'race';
+    mtSim.autoTransmission = false;
+    mtSim.startEngine();
+    const v8CrankRpm = mtSim.getTelemetry().rpm;
+    stepSeconds(mtSim, 1.15);
+    mtSim.shiftTo('1');
+    stepSeconds(mtSim, 2.2, { ...IDLE_INPUT, keyThrottle: true });
+    const mtUpshift = mtSim.shift(1);
+    expect(mtUpshift?.upshiftBrap).toBeUndefined();
+
+    const dctSim = new VehicleSimulation();
+    dctSim.switchEngine('V8-FlatPlane');
+    dctSim.driveMode = 'race';
+    dctSim.autoTransmission = false;
+    dctSim.startEngine();
+    stepSeconds(dctSim, 1.0);
+    dctSim.shiftTo('1');
+    stepSeconds(dctSim, 2.2, { ...IDLE_INPUT, keyThrottle: true });
+    const dctUpshift = dctSim.shift(1);
+    expect(dctUpshift?.upshiftBrap).toBeGreaterThan(0.5);
+
+    const rotarySim = new VehicleSimulation();
+    rotarySim.switchEngine('Rotary-4');
+    rotarySim.startEngine();
+    expect(rotarySim.getTelemetry().rpm).toBeGreaterThan(v8CrankRpm + 80);
   });
 });

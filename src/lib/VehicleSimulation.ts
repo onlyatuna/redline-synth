@@ -1,6 +1,6 @@
 import { ENGINES } from '../data/engines';
 import type { EngineAudioUpdate } from './AudioEngine';
-import { calculateEngineTorque } from '../utils/engineUtils';
+import { calculateEngineTorque, getCrankProfile } from '../utils/engineUtils';
 import {
   DRIVE_MODES,
   DriveMode,
@@ -159,10 +159,12 @@ export class VehicleSimulation {
       this.isIgnitionOn = true;
       this.sweepTimer = 1.05;
     }
-    this.starterTimer = 0.75;
+    const { crankRpm, crankDurationSec } = getCrankProfile(ENGINES[this.engineId]);
+    const coldNow = getEctColdFactor(this.engineTempC);
+    this.starterTimer = crankDurationSec + coldNow * 0.18;
     this.startupFlareTimer = 0;
-    this.rpm = 280;
-    this.displayRpm = 280;
+    this.rpm = crankRpm;
+    this.displayRpm = crankRpm;
     this.isStarted = true;
     this.stallTimer = 0;
   }
@@ -236,7 +238,12 @@ export class VehicleSimulation {
       (direction > 0 ? profile.upshiftDurationSec : profile.downshiftDurationSec) * shiftScale;
 
     let upshiftBrap: number | undefined;
+    const hasShiftCut =
+      engine.transmissionType === 'dct' ||
+      engine.transmissionType === 'amt' ||
+      engine.id === 'V4';
     if (
+      hasShiftCut &&
       direction > 0 &&
       this.gear !== 'N' &&
       this.isStarted &&
@@ -386,12 +393,21 @@ export class VehicleSimulation {
     const isStarterActive = this.isStarted && wasStarterActive;
     if (isStarterActive) {
       this.starterTimer = Math.max(0, this.starterTimer - dt);
-      currentRpm = 290 + Math.sin(nowMs * 0.026) * 38;
+      const { crankRpm } = getCrankProfile(engine);
+      const firesPerRev = engine.cylinders / (engine.strokes === 2 ? 1 : 2);
+      const compHz = (crankRpm / 60) * firesPerRev;
+      const crankOsc = crankRpm + Math.sin(nowMs * 0.001 * 2 * Math.PI * compHz) * (crankRpm * 0.12);
+      if (this.starterTimer > 0.16) {
+        currentRpm = crankOsc;
+      } else {
+        const catchProgress = 1 - this.starterTimer / 0.16;
+        currentRpm = crankOsc + (engine.idle * 0.82 - crankOsc) * catchProgress;
+      }
       if (this.starterTimer <= 0) {
         const coldNow = this.getColdProgress();
         events.startupBark = 0.65 + 0.35 * coldNow;
-        this.startupFlareTimer = 0.3 + 0.25 * coldNow;
-        currentRpm = Math.max(currentRpm, engine.idle * 0.7);
+        this.startupFlareTimer = 0.32 + 0.25 * coldNow;
+        currentRpm = Math.max(currentRpm, engine.idle * 0.82);
       }
     }
 
@@ -402,7 +418,7 @@ export class VehicleSimulation {
     }
     if (this.isStarted && !starterStillActive) {
       const targetCoolant = 90 + finalThrottleInput * 14;
-      const warmRate = dt * (0.26 + finalThrottleInput * 0.45);
+      const warmRate = dt * (0.075 + finalThrottleInput * 0.38);
       this.engineTempC += (targetCoolant - this.engineTempC) * Math.min(1, warmRate);
     } else {
       this.engineTempC += (28 - this.engineTempC) * Math.min(1, dt * 0.015);
@@ -840,7 +856,7 @@ export class VehicleSimulation {
 
     // Stall detection and off-state decay
     if (this.isStarted && !starterStillActive) {
-      const stallThreshold = 340;
+      const stallThreshold = Math.max(340, engine.idle * 0.45);
       if ((currentRpm < stallThreshold && clutchEngagement > 0.2) || currentRpm < 50) {
         this.stallTimer += dt;
         if (this.stallTimer > 0.12) {
@@ -853,7 +869,8 @@ export class VehicleSimulation {
       }
     } else if (!this.isStarted) {
       if (currentRpm > 0 && clutchEngagement < 0.2) {
-        currentRpm = Math.max(0, currentRpm - dt * 1100);
+        const offDecayRate = Math.min(2400, Math.max(650, 120 / Math.max(0.03, engine.inertia)));
+        currentRpm = Math.max(0, currentRpm - dt * offDecayRate);
       }
     }
 

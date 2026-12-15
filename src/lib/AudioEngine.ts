@@ -122,7 +122,7 @@ export class EngineAudio {
     presenceCut.type = 'peaking';
     presenceCut.frequency.value = 3000;
     presenceCut.Q.value = 0.9;
-    presenceCut.gain.value = -5.5;
+    presenceCut.gain.value = -2.5;
 
     const dryGain = ctx.createGain();
     dryGain.gain.value = 1.0;
@@ -241,7 +241,7 @@ export class EngineAudio {
 
     const t = ctx.currentTime;
     voiceGain.gain.setValueAtTime(0, t);
-    voiceGain.gain.setTargetAtTime(0.48, t, 0.04);
+    voiceGain.gain.setTargetAtTime(0.48, t, 0.008);
 
     this.activeNode = node;
     this.activeVoiceGain = voiceGain;

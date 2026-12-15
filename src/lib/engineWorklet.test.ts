@@ -124,6 +124,13 @@ describe('buildVoiceSpec', () => {
     const spec = buildVoiceSpec(ENGINES['V4']);
     const uniqueGaps = new Set(spec.gaps.map((g) => Number(g.toFixed(4))));
     expect(uniqueGaps.size).toBeGreaterThan(1);
+    expect(spec.crankRpm).toBeGreaterThan(buildVoiceSpec(ENGINES['V8-CrossPlane']).crankRpm);
+    expect(buildVoiceSpec(ENGINES['W-Engine']).bovFlutterDepth).toBeLessThan(
+      buildVoiceSpec(ENGINES['Boxer-4']).bovFlutterDepth
+    );
+    expect(buildVoiceSpec(ENGINES['V10']).outLpfHz).toBeGreaterThan(
+      buildVoiceSpec(ENGINES['V8-CrossPlane']).outLpfHz
+    );
   });
 });
 
@@ -237,5 +244,14 @@ describe('EngineSynthProcessor DSP runtime', () => {
     const ratio = res.energyL / Math.max(1e-9, res.energyR);
     expect(ratio).toBeGreaterThan(0.95);
     expect(ratio).toBeLessThan(1.05);
+  });
+
+  it('renders starter clutch spin-down tail after STARTER flag clears', () => {
+    const Processor = loadWorkletProcessorClass(48000);
+    const proc = new Processor({ processorOptions: buildVoiceSpec(ENGINES['V8-CrossPlane']) });
+    renderBlocks(proc, 10, { rpm: 185, throttle: 0, flags: VOICE_FLAGS.STARTER });
+    const tail = renderBlocks(proc, 4, { rpm: 0, throttle: 0, flags: 0 });
+    expect(tail.energyL).toBeGreaterThan(0.0001);
+    expect(tail.energyR).toBeGreaterThan(0.0001);
   });
 });

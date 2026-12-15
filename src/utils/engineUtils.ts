@@ -87,3 +87,16 @@ export function calculateHorsepower(torqueNm: number, rpm: number): number {
 export function calculateMetricPs(torqueNm: number, rpm: number): number {
   return Math.max(0, (torqueNm * rpm) / 7023.5);
 }
+
+export function getCrankProfile(
+  engine: Pick<EngineConfig, 'id' | 'layout' | 'displacementCc' | 'cylinders'>
+): { crankRpm: number; crankDurationSec: number } {
+  if (engine.layout === 'rotary') return { crankRpm: 310, crankDurationSec: 1.0 };
+  if (engine.id === 'V4') return { crankRpm: 320, crankDurationSec: 0.55 };
+  if (engine.displacementCc >= 6000 && engine.cylinders === 8) {
+    return { crankRpm: 185, crankDurationSec: 0.85 };
+  }
+  if (engine.cylinders >= 10) return { crankRpm: 225, crankDurationSec: 0.8 };
+  if (engine.id === 'V8-FlatPlane') return { crankRpm: 240, crankDurationSec: 0.65 };
+  return { crankRpm: 215, crankDurationSec: 0.72 };
+}
