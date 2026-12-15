@@ -564,6 +564,7 @@ export default function App() {
         </div>
 
         <TelemetryBar
+          engineId={engineType}
           time0to100={time0to100}
           time0to200={time0to200}
           best0to100={bestRecords[engineType]?.best0to100 ?? null}

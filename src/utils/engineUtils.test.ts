@@ -3,6 +3,8 @@ import {
   interpolateTorqueCurve,
   calculateEngineTorque,
   calculateHorsepower,
+  getEgtProfile,
+  getEgtStatus,
 } from './engineUtils';
 import { ENGINES } from '../data/engines';
 
@@ -63,5 +65,22 @@ describe('calculateHorsepower', () => {
   it('computes PS/HP from Nm and RPM and clamps negative values to 0', () => {
     expect(calculateHorsepower(400, 7127)).toBeCloseTo(400, 5);
     expect(calculateHorsepower(-50, 3000)).toBe(0);
+  });
+});
+
+describe('EGT profile and status', () => {
+  it('orders base idle EGT by rotary > turbo > NA', () => {
+    const rotary = getEgtProfile(ENGINES['Rotary-4']);
+    const turbo = getEgtProfile(ENGINES['Inline-3']);
+    const na = getEgtProfile(ENGINES['Inline-6']);
+    expect(rotary.idleC).toBeGreaterThan(turbo.idleC);
+    expect(turbo.idleC).toBeGreaterThan(na.idleC);
+  });
+
+  it('treats 550C as normal and scales warn/danger by engine type', () => {
+    expect(getEgtStatus(550, ENGINES['V8-CrossPlane'])).toBe('normal');
+    expect(getEgtStatus(900, ENGINES['V8-CrossPlane'])).toBe('danger');
+    expect(getEgtStatus(900, ENGINES['Rotary-4'])).toBe('warn');
+    expect(getEgtStatus(990, ENGINES['Rotary-4'])).toBe('danger');
   });
 });

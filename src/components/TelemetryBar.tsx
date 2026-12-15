@@ -1,6 +1,9 @@
 import React, { memo } from 'react';
+import { ENGINES } from '../data/engines';
+import { getEgtStatus } from '../utils/engineUtils';
 
 interface TelemetryBarProps {
+  engineId?: string;
   time0to100: number | null;
   time0to200: number | null;
   best0to100?: number | null;
@@ -15,6 +18,7 @@ interface TelemetryBarProps {
 
 export const TelemetryBar = memo(
   ({
+    engineId,
     time0to100,
     time0to200,
     best0to100 = null,
@@ -26,10 +30,11 @@ export const TelemetryBar = memo(
     isTcsActive = false,
     canLaunchHint = false,
   }: TelemetryBarProps) => {
+    const egtStatus = getEgtStatus(exhaustTempC, engineId ? ENGINES[engineId] : undefined);
     const tempClass =
-      exhaustTempC >= 550
+      egtStatus === 'danger'
         ? 'text-[var(--danger)]'
-        : exhaustTempC >= 380
+        : egtStatus === 'warn'
           ? 'text-[var(--warn)]'
           : 'text-[var(--text-primary)]';
 

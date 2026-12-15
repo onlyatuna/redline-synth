@@ -322,4 +322,27 @@ describe('VehicleSimulation', () => {
     }
     expect(maxBrakeSlip).toBeGreaterThan(0.1);
   });
+
+  it('keeps EGT at ambient during cranking, heats under WOT, and cools faster under DFCO than off', () => {
+    const sim = new VehicleSimulation();
+    sim.switchEngine('Inline-3');
+    sim.autoTransmission = false;
+    sim.startEngine();
+    const whileCranking = stepSeconds(sim, 0.3).lastResult.telemetry;
+    expect(whileCranking.ignitionStage).toBe('CRANKING');
+    expect(whileCranking.exhaustTempC).toBeCloseTo(28, 1);
+
+    stepSeconds(sim, 1.0);
+    sim.shiftTo('2');
+    const hot = stepSeconds(sim, 6.0, { ...IDLE_INPUT, keyThrottle: true }).lastResult.telemetry;
+    expect(hot.exhaustTempC).toBeGreaterThan(650);
+
+    const afterDfco = stepSeconds(sim, 2.0, IDLE_INPUT).lastResult.telemetry;
+    const dfcoDrop = hot.exhaustTempC - afterDfco.exhaustTempC;
+
+    sim.stopEngine();
+    const afterOff = stepSeconds(sim, 2.0, IDLE_INPUT).lastResult.telemetry;
+    const offDrop = afterDfco.exhaustTempC - afterOff.exhaustTempC;
+    expect(dfcoDrop).toBeGreaterThan(offDrop * 2);
+  });
 });

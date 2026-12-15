@@ -100,3 +100,94 @@ export function getCrankProfile(
   if (engine.id === 'V8-FlatPlane') return { crankRpm: 240, crankDurationSec: 0.65 };
   return { crankRpm: 215, crankDurationSec: 0.72 };
 }
+
+export interface EgtProfile {
+  idleC: number;
+  loadSpanC: number;
+  rpmSpanC: number;
+  boostSpanC: number;
+  heatRate: number;
+  dfcoCoolRate: number;
+  offCoolRate: number;
+  warnC: number;
+  dangerC: number;
+}
+
+export function getEgtProfile(
+  engine: Pick<EngineConfig, 'id' | 'layout' | 'turbo' | 'supercharged'>
+): EgtProfile {
+  if (engine.layout === 'rotary') {
+    return {
+      idleC: 460,
+      loadSpanC: 380,
+      rpmSpanC: 180,
+      boostSpanC: 0,
+      heatRate: 0.45,
+      dfcoCoolRate: 0.35,
+      offCoolRate: 0.025,
+      warnC: 880,
+      dangerC: 980,
+    };
+  }
+  if (engine.turbo) {
+    return {
+      idleC: 380,
+      loadSpanC: 360,
+      rpmSpanC: 130,
+      boostSpanC: 110,
+      heatRate: 0.35,
+      dfcoCoolRate: 0.28,
+      offCoolRate: 0.02,
+      warnC: 850,
+      dangerC: 930,
+    };
+  }
+  if (engine.supercharged) {
+    return {
+      idleC: 370,
+      loadSpanC: 350,
+      rpmSpanC: 130,
+      boostSpanC: 70,
+      heatRate: 0.32,
+      dfcoCoolRate: 0.28,
+      offCoolRate: 0.02,
+      warnC: 820,
+      dangerC: 900,
+    };
+  }
+  if (engine.id === 'V4') {
+    return {
+      idleC: 360,
+      loadSpanC: 370,
+      rpmSpanC: 190,
+      boostSpanC: 0,
+      heatRate: 0.5,
+      dfcoCoolRate: 0.4,
+      offCoolRate: 0.03,
+      warnC: 840,
+      dangerC: 920,
+    };
+  }
+  return {
+    idleC: 340,
+    loadSpanC: 370,
+    rpmSpanC: 170,
+    boostSpanC: 0,
+    heatRate: 0.32,
+    dfcoCoolRate: 0.28,
+    offCoolRate: 0.02,
+    warnC: 820,
+    dangerC: 900,
+  };
+}
+
+export function getEgtStatus(
+  tempC: number,
+  engine?: Pick<EngineConfig, 'id' | 'layout' | 'turbo' | 'supercharged'>
+): 'normal' | 'warn' | 'danger' {
+  const warnC = engine ? getEgtProfile(engine).warnC : 820;
+  const dangerC = engine ? getEgtProfile(engine).dangerC : 900;
+  if (tempC >= dangerC) return 'danger';
+  if (tempC >= warnC) return 'warn';
+  return 'normal';
+}

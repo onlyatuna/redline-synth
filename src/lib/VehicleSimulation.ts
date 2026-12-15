@@ -1,6 +1,6 @@
 import { ENGINES } from '../data/engines';
 import type { EngineAudioUpdate } from './AudioEngine';
-import { calculateEngineTorque, getCrankProfile } from '../utils/engineUtils';
+import { calculateEngineTorque, getCrankProfile, getEgtProfile } from '../utils/engineUtils';
 import {
   DRIVE_MODES,
   DriveMode,
@@ -198,7 +198,7 @@ export class VehicleSimulation {
     this.tcsCutCycle = 0;
     this.absCycle = 0;
     this.isFuelCut = false;
-    this.exhaustTempC = this.isStarted ? 310 : 28;
+    this.exhaustTempC = this.isStarted ? getEgtProfile(cfg).idleC : 28;
     this.engineTempC = this.isStarted ? 88 : 28;
     this.starterTimer = 0;
     this.startupFlareTimer = 0;
@@ -928,26 +928,45 @@ export class VehicleSimulation {
     this.displayRpm += (currentRpm - this.displayRpm) * 0.42;
 
     // Exhaust temperature and telemetry
-    const [idleBase, throttleSpan, rpmSpan, heatRate, coolRate] =
-      engine.strokes === 2
-        ? [360, 400, 260, 0.22, 0.08]
-        : engine.id === 'V4'
-          ? [310, 380, 240, 0.28, 0.12]
-          : engine.turbo
-            ? [290, 390, 240, 0.17, 0.06]
-            : [260, 360, 230, 0.14, 0.05];
-
-    const targetTemp = !this.isStarted
-      ? 28
-      : idleBase + effectiveThrottle * throttleSpan + rpmRatio * rpmSpan;
-    const tempRate = this.isStarted
-      ? targetTemp > this.exhaustTempC
-        ? dt * heatRate
-        : dt * coolRate
-      : dt * coolRate;
-    this.exhaustTempC += (targetTemp - this.exhaustTempC) * Math.min(1, tempRate);
-
     const speedKmh = this.virtualSpeed * 3.6;
+    const loadRatio = Math.min(1, Math.abs(this.torqueTransferred) / Math.max(1, engine.peakTorqueNm));
+    const egtProfile = getEgtProfile(engine);
+    const isRunning = this.isStarted && !starterStillActive;
+    const inGear = gearIdx > 0 && clutchEngagement > 0.2;
+    const isDfco = isRunning && effectiveThrottle < 0.02 && currentRpm > engine.idle + 350;
+    const rawLoad = inGear
+      ? Math.max(effectiveThrottle, loadRatio * 0.85)
+      : effectiveThrottle * 0.45;
+    const thermalLoad = Math.pow(Math.min(1, Math.max(0, rawLoad)), 0.62);
+    const airflowCoolC = Math.min(55, (speedKmh / 240) * 55);
+
+    let targetTemp: number;
+    if (!isRunning) {
+      targetTemp = 28;
+    } else if (isDfco) {
+      targetTemp = Math.max(160, egtProfile.idleC - 110 - rpmRatio * 70 - airflowCoolC * 0.5);
+    } else {
+      const boostHeat =
+        engine.turbo || engine.supercharged ? this.boost * egtProfile.boostSpanC : 0;
+      const antiLagHeat = isLaunchHold ? 85 : this.ignitionCutTimer > 0 ? 45 : 0;
+      targetTemp =
+        egtProfile.idleC +
+        thermalLoad * egtProfile.loadSpanC +
+        rpmRatio * egtProfile.rpmSpanC * (inGear ? 1.0 : 0.6) +
+        boostHeat +
+        antiLagHeat -
+        airflowCoolC * 0.4;
+    }
+
+    const rate = !isRunning
+      ? egtProfile.offCoolRate
+      : targetTemp > this.exhaustTempC
+        ? egtProfile.heatRate * (0.65 + 0.55 * thermalLoad)
+        : isDfco
+          ? egtProfile.dfcoCoolRate * (0.8 + 0.9 * rpmRatio + (speedKmh / 250) * 0.5)
+          : egtProfile.dfcoCoolRate * 0.55;
+    this.exhaustTempC += (targetTemp - this.exhaustTempC) * Math.min(1, dt * rate);
+
     const instG = (this.virtualSpeed - this.prevSpeed) / (Math.max(0.001, dt) * 9.81);
     this.prevSpeed = this.virtualSpeed;
     this.gForce += (instG - this.gForce) * Math.min(1, dt * 12);
@@ -973,12 +992,12 @@ export class VehicleSimulation {
       }
     }
 
-    const loadRatio = Math.min(1, Math.abs(this.torqueTransferred) / Math.max(1, engine.peakTorqueNm));
     const roughness =
       starterStillActive || (currentRpm < engine.idle + 400 && finalThrottleInput > 0.6 && gearIdx > 0)
         ? 0.55
         : 0.08 * (1 - engine.balanceFactor);
-    const tempPopScale = Math.min(1, Math.max(0, (this.exhaustTempC - 340) / 140));
+    const popMinC = egtProfile.idleC + 80;
+    const tempPopScale = Math.min(1, Math.max(0, (this.exhaustTempC - popMinC) / 180));
 
     const tcsAudioThrottle = tcsIntervening
       ? effectiveThrottle * (tcsAudioCut ? 0.52 : 0.82)

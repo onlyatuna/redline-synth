@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ENGINES } from '../../data/engines';
 import { THEME_META } from '../../theme';
-import { calculateMetricPs, interpolateTorqueCurve } from '../../utils/engineUtils';
+import { calculateMetricPs, getEgtStatus, interpolateTorqueCurve } from '../../utils/engineUtils';
 import { buildMinorTicks, useSpringNeedle, type ClusterProps } from './shared';
 
 // Twin-TFT analog-center cluster
@@ -88,7 +88,16 @@ export function FerrariTwinTftCluster({
             </div>
             <div
               className="font-display text-3xl font-bold tabular-nums leading-tight"
-              style={{ color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)' }}
+              style={{
+                color: (() => {
+                  const st = getEgtStatus(exhaustTempC, ENGINES[engineId]);
+                  return st === 'danger'
+                    ? palette.redline
+                    : st === 'warn'
+                      ? 'var(--warn)'
+                      : 'var(--text-primary)';
+                })(),
+              }}
             >
               {Math.round(exhaustTempC)}°C
             </div>
@@ -522,7 +531,16 @@ export function LfaRingCluster({
               <div className="text-[8px] text-[var(--text-muted)]">EGT</div>
               <div
                 className="text-xs font-bold tabular-nums"
-                style={{ color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)' }}
+                style={{
+                color: (() => {
+                  const st = getEgtStatus(exhaustTempC, ENGINES['V10']);
+                  return st === 'danger'
+                    ? palette.redline
+                    : st === 'warn'
+                      ? 'var(--warn)'
+                      : 'var(--text-primary)';
+                })(),
+              }}
               >
                 {Math.round(exhaustTempC)}°C
               </div>
@@ -868,7 +886,14 @@ export function TrackTftCluster({
               <span
                 className="text-xs font-bold tabular-nums"
                 style={{
-                  color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)',
+                  color: (() => {
+                    const st = getEgtStatus(exhaustTempC, ENGINES[engineId]);
+                    return st === 'danger'
+                      ? palette.redline
+                      : st === 'warn'
+                        ? 'var(--warn)'
+                        : 'var(--text-primary)';
+                  })(),
                 }}
               >
                 {Math.round(exhaustTempC)}°C
@@ -1035,7 +1060,16 @@ export function GrYarisTftCluster({
               <span className="text-[8px] text-[var(--text-muted)]">EGT</span>
               <span
                 className="text-[11px] font-bold tabular-nums"
-                style={{ color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)' }}
+                style={{
+                color: (() => {
+                  const st = getEgtStatus(exhaustTempC, ENGINES['Inline-3']);
+                  return st === 'danger'
+                    ? palette.redline
+                    : st === 'warn'
+                      ? 'var(--warn)'
+                      : 'var(--text-primary)';
+                })(),
+              }}
               >
                 {Math.round(exhaustTempC)}°C
               </span>

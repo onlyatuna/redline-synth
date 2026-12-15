@@ -1,5 +1,7 @@
 import React from 'react';
+import { ENGINES } from '../../data/engines';
 import { THEME_META } from '../../theme';
+import { getEgtStatus } from '../../utils/engineUtils';
 import { buildMinorTicks, useSpringNeedle, type ClusterProps } from './shared';
 
 // Dual-dial cluster
@@ -671,7 +673,14 @@ export function Stack787BCluster({
           <span
             className="font-mono text-sm font-bold tabular-nums"
             style={{
-              color: exhaustTempC >= 550 ? palette.redline : 'var(--text-primary)',
+              color: (() => {
+                const st = getEgtStatus(exhaustTempC, ENGINES['Rotary-4']);
+                return st === 'danger'
+                  ? palette.redline
+                  : st === 'warn'
+                    ? 'var(--warn)'
+                    : 'var(--text-primary)';
+              })(),
             }}
           >
             {Math.round(exhaustTempC)}°C
