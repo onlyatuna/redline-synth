@@ -206,7 +206,7 @@ describe('VehicleSimulation', () => {
       sim.shiftTo('1');
 
       let sawTcsActive = false;
-      let sawFuelCut = false;
+      let sawThrottleDip = false;
       let maxTireSlip = 0;
       let nowMs = 1000;
       for (let i = 0; i < 36; i++) {
@@ -217,15 +217,15 @@ describe('VehicleSimulation', () => {
         nowMs += 1000 / 60;
         const step = sim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyThrottle: true });
         if (step.telemetry.isTcsActive) sawTcsActive = true;
-        if (step.audio.fuelCut) sawFuelCut = true;
+        if (step.telemetry.isTcsActive && step.audio.throttle < 0.85) sawThrottleDip = true;
         maxTireSlip = Math.max(maxTireSlip, step.audio.tireSlip ?? 0);
       }
-      return { sawTcsActive, sawFuelCut, maxTireSlip };
+      return { sawTcsActive, sawThrottleDip, maxTireSlip };
     };
 
     const tcsOn = runFirstGearWot(true);
     expect(tcsOn.sawTcsActive).toBe(true);
-    expect(tcsOn.sawFuelCut).toBe(true);
+    expect(tcsOn.sawThrottleDip).toBe(true);
     expect(tcsOn.maxTireSlip).toBe(0);
 
     const tcsOff = runFirstGearWot(false);

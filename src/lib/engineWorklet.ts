@@ -883,11 +883,11 @@ function createVoiceDsp(sampleRate, spec) {
         // Phase-locked fundamental body
         fundPhase += fireHz * INV_SR;
         if (fundPhase >= 2) fundPhase -= 2;
-        const fundBody =
-          isStarter || isFuelCut
-            ? 0
-            : (sin(TWO_PI * fundPhase) * 0.7 + sin(Math.PI * fundPhase) * 0.3) *
-              (0.09 + 0.16 * smoothThr + 0.08 * smoothLoad);
+        const fundBody = isStarter
+          ? 0
+          : (1 - cutEnv) *
+            (sin(TWO_PI * fundPhase) * 0.7 + sin(Math.PI * fundPhase) * 0.3) *
+            (0.09 + 0.16 * smoothThr + 0.08 * smoothLoad);
 
         // Stereo crossfeed
         const dryL =

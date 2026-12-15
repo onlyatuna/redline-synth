@@ -931,14 +931,18 @@ export class VehicleSimulation {
         : 0.08 * (1 - engine.balanceFactor);
     const tempPopScale = Math.min(1, Math.max(0, (this.exhaustTempC - 340) / 140));
 
+    const tcsAudioThrottle = tcsIntervening
+      ? effectiveThrottle * (tcsAudioCut ? 0.52 : 0.82)
+      : effectiveThrottle;
+
     return {
       telemetry: this.getTelemetry(),
       audio: {
         rpm: currentRpm,
-        throttle: isLaunchHold ? Math.max(0.55, effectiveThrottle) : effectiveThrottle,
-        load: loadRatio,
+        throttle: isLaunchHold ? Math.max(0.55, tcsAudioThrottle) : tcsAudioThrottle,
+        load: tcsIntervening ? loadRatio * 0.7 : loadRatio,
         roughness: isLaunchHold ? Math.max(roughness, 0.32) : roughness,
-        fuelCut: isIgnitionCut || audioLaunchCut || tcsAudioCut,
+        fuelCut: isIgnitionCut || audioLaunchCut,
         starter: starterStillActive,
         coldStart: coldProgress > 0.05,
         tireSlip: this.tireSlip,
