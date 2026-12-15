@@ -9,6 +9,8 @@ export interface EngineAudioUpdate {
   load: number;
   roughness: number;
   fuelCut: boolean;
+  sparkCut?: boolean;
+  shiftCut?: boolean;
   starter: boolean;
   coldStart?: boolean;
   tireSlip?: number;
@@ -270,6 +272,8 @@ export class EngineAudio {
     if (params.fuelCut) flags |= VOICE_FLAGS.FUEL_CUT;
     if (params.starter) flags |= VOICE_FLAGS.STARTER;
     if (params.coldStart) flags |= VOICE_FLAGS.COLD_START;
+    if (params.sparkCut) flags |= VOICE_FLAGS.SPARK_CUT;
+    if (params.shiftCut) flags |= VOICE_FLAGS.SHIFT_CUT;
 
     if (rpmParam) rpmParam.value = params.rpm;
     if (thrParam) thrParam.value = params.throttle;

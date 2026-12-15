@@ -131,6 +131,12 @@ describe('buildVoiceSpec', () => {
     expect(buildVoiceSpec(ENGINES['V10']).outLpfHz).toBeGreaterThan(
       buildVoiceSpec(ENGINES['V8-CrossPlane']).outLpfHz
     );
+    expect(buildVoiceSpec(ENGINES['W-Engine']).brapToneHz).toBeLessThan(
+      buildVoiceSpec(ENGINES['V4']).brapToneHz
+    );
+    expect(buildVoiceSpec(ENGINES['W-Engine']).popBrightnessScale).toBeLessThan(
+      buildVoiceSpec(ENGINES['V4']).popBrightnessScale
+    );
   });
 });
 
@@ -253,5 +259,33 @@ describe('EngineSynthProcessor DSP runtime', () => {
     const tail = renderBlocks(proc, 4, { rpm: 0, throttle: 0, flags: 0 });
     expect(tail.energyL).toBeGreaterThan(0.0001);
     expect(tail.energyR).toBeGreaterThan(0.0001);
+  });
+
+  it('triggers spark-cut bang on SPARK_CUT release edge and suppresses lift-off pop during SHIFT_CUT', () => {
+    const Processor = loadWorkletProcessorClass(48000);
+    const proc = new Processor({ processorOptions: buildVoiceSpec(ENGINES['V8-FlatPlane']) });
+    renderBlocks(proc, 8, {
+      rpm: 4200,
+      throttle: 0.9,
+      flags: VOICE_FLAGS.SPARK_CUT,
+      overrunPopGain: 1.1,
+    });
+    const bang = renderBlocks(proc, 10, {
+      rpm: 4200,
+      throttle: 0.9,
+      flags: 0,
+      overrunPopGain: 1.1,
+    });
+    expect(bang.energyL).toBeGreaterThan(0.001);
+
+    const shiftProc = new Processor({ processorOptions: buildVoiceSpec(ENGINES['V8-FlatPlane']) });
+    renderBlocks(shiftProc, 8, { rpm: 7000, throttle: 1.0, flags: 0, overrunPopGain: 1.2 });
+    const shiftLift = renderBlocks(shiftProc, 8, {
+      rpm: 6200,
+      throttle: 0.0,
+      flags: VOICE_FLAGS.FUEL_CUT | VOICE_FLAGS.SHIFT_CUT,
+      overrunPopGain: 1.2,
+    });
+    expect(shiftLift.lastAlive).toBe(true);
   });
 });

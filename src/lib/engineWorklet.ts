@@ -6,6 +6,8 @@ export const VOICE_FLAGS = {
   FUEL_CUT: 2,
   STARTER: 4,
   COLD_START: 8,
+  SPARK_CUT: 16,
+  SHIFT_CUT: 32,
 } as const;
 
 export interface EngineVoiceSpec {
@@ -32,6 +34,10 @@ export interface EngineVoiceSpec {
   isRotary: number;
   outLpfHz: number;
   muffleMaxHz: number;
+  brapDurationSec: number;
+  brapToneHz: number;
+  brapLowWeight: number;
+  popBrightnessScale: number;
   burstRate: number;
   tailRate: number;
   burstGain: number;
@@ -109,6 +115,44 @@ export function buildVoiceSpec(config: EngineConfig): EngineVoiceSpec {
           ? 5400
           : 4800,
     muffleMaxHz: config.redline >= 8500 || config.supercharged ? 4800 : 4000,
+    brapDurationSec:
+      config.id === 'V8-FlatPlane'
+        ? 0.032
+        : config.id === 'V12'
+          ? 0.036
+          : config.id === 'V10'
+            ? 0.022
+            : config.id === 'W-Engine'
+              ? 0.052
+              : config.id === 'V4'
+                ? 0.042
+                : 0.04,
+    brapToneHz:
+      config.id === 'W-Engine'
+        ? 580
+        : config.id === 'V4'
+          ? 2900
+          : config.id === 'V8-FlatPlane' || config.id === 'V12'
+            ? 2600
+            : config.id === 'V10'
+              ? 1800
+              : Math.min(2600, Math.max(900, pipe * 14)),
+    brapLowWeight:
+      config.id === 'W-Engine'
+        ? 0.72
+        : config.id === 'V10'
+          ? 0.28
+          : config.id === 'V8-FlatPlane' || config.id === 'V12' || config.id === 'V4'
+            ? 0.34
+            : 0.45,
+    popBrightnessScale:
+      config.id === 'W-Engine'
+        ? 0.48
+        : config.turbo
+          ? 0.72
+          : config.layout === 'rotary' || config.redline >= 8500
+            ? 1.22
+            : 1.0,
     burstRate: config.overrun.burstRate,
     tailRate: config.overrun.tailRate,
     burstGain: config.overrun.burstGain,
@@ -161,6 +205,11 @@ function createVoiceDsp(sampleRate, spec) {
   const isRotary = spec.isRotary ? 1 : 0;
   const outLpfHz = spec.outLpfHz || 5000;
   const muffleMaxHz = spec.muffleMaxHz || 4200;
+  const brapDurationSec = spec.brapDurationSec || 0.04;
+  const brapToneHz = spec.brapToneHz || min(2600, max(900, pipeHz * 14));
+  const brapLowWeight = spec.brapLowWeight ?? 0.45;
+  const popBrightnessScale = spec.popBrightnessScale ?? 1.0;
+  const pipeScale = min(1.75, max(0.65, pipeHz / 115));
   const hasMech = spec.mech ? 1 : 0;
   const burstRate = spec.burstRate ?? 1.0;
   const tailRate = spec.tailRate ?? 0.85;
@@ -257,7 +306,7 @@ function createVoiceDsp(sampleRate, spec) {
   setBiquad(117, 2, spec.hp || 50, 0.7);
   setBiquad(126, 0, outLpfHz, 0.65);
   setBiquad(135, 0, outLpfHz, 0.65);
-  setBiquad(144, 0, min(2800, max(900, pipeHz * 14)), 0.85);
+  setBiquad(144, 0, brapToneHz, 0.85);
   setBiquad(153, 0, min(3200, max(1100, pipeHz * 16)), 0.8);
   for (let bank = 0; bank < 2; bank++) {
     const bankMult = bank ? 1.07 : 1.0;
@@ -286,6 +335,7 @@ function createVoiceDsp(sampleRate, spec) {
   let exhaustOpen = 0.8; // 0.3..1.8
   let turboGain = 1.0;   // 0..2
   let overrunPopGain = 0.75; // 0..1.5
+  let userPopGain = 1.0;
 
   // State variables
   let crankPos = 0;
@@ -311,9 +361,20 @@ function createVoiceDsp(sampleRate, spec) {
   let prevThr = 0, lastLiftTime = -9, simTime = 0;
   let popEnv = 0, popClock = 0, popAmp = 0, lastPopTime = -9, popDelay = 0, pendingPopAmp = 0;
   let popPitch = 95, popPhase = 0, popNoiseDecay = 0.996, popThumpDecay = 0.025, popBright = 0.65, popPan = 0.5, popClusterLeft = 0;
+  const popEnvs = new Float64Array(3);
+  const popClocks = new Float64Array(3);
+  const popPhases = new Float64Array(3);
+  const popAmps = new Float64Array(3);
+  const popPitches = new Float64Array(3);
+  const popNoiseDecays = new Float64Array(3);
+  const popThumpDecays = new Float64Array(3);
+  const popBrights = new Float64Array(3);
+  const popPans = new Float64Array(3);
+  let popVoiceCursor = 0;
   let overrunPopChance = 0;
   let clunkEnv = 0, clunkPhase = 0, clunkAmp = 0;
-  let brapEnv = 0, brapClock = 0, brapAmp = 0;
+  let brapEnv = 0, brapClock = 0, brapPhase = 0, brapAmp = 0;
+  let wasSparkCut = false;
 
   let res1Y1 = 0, res1Y2 = 0, res2Y1 = 0, res2Y2 = 0, mechPulse = 0;
   let ctrlCounter = 0;
@@ -360,7 +421,6 @@ function createVoiceDsp(sampleRate, spec) {
   let lastIntakeHz = -1;
 
   const bovDecay = exp(-1 / (0.28 * sampleRate));
-  const popDecay = exp(-1 / (0.006 * sampleRate));
   const clunkDecay = exp(-1 / (0.045 * sampleRate));
   const brapDecay = exp(-1 / (0.022 * sampleRate));
   const barkDecay = exp(-1 / (0.14 * sampleRate));
@@ -374,34 +434,36 @@ function createVoiceDsp(sampleRate, spec) {
   function spawnPop(amp, allowCluster, forceCrisp) {
     const r = forceCrisp ? 0.5 + 0.5 * (rand() * 0.5 + 0.5) : rand() * 0.5 + 0.5;
     const r2 = rand() * 0.5 + 0.5;
-    popEnv = 1;
-    popClock = 0;
-    popPhase = 0;
-    popAmp = amp;
+    const slot = popVoiceCursor;
+    popVoiceCursor = (popVoiceCursor + 1) % 3;
+    popEnvs[slot] = 1;
+    popClocks[slot] = 0;
+    popPhases[slot] = 0;
+    popAmps[slot] = amp;
     lastPopTime = simTime;
-    popPan = 0.25 + 0.5 * (rand() * 0.5 + 0.5);
+    popPans[slot] = 0.25 + 0.5 * (rand() * 0.5 + 0.5);
 
     if (r < 0.45) {
       // Low-frequency pop
-      popPitch = 65 + 30 * r2;
-      popNoiseDecay = exp(-1 / ((0.014 + 0.006 * r2) * sampleRate));
-      popThumpDecay = 0.032 + 0.01 * r2;
-      popBright = 0.35;
-      setBiquad(99, 0, 1200 + 500 * r2, 0.8);
+      popPitches[slot] = (65 + 30 * r2) * pipeScale;
+      popNoiseDecays[slot] = exp(-1 / ((0.014 + 0.006 * r2) * sampleRate));
+      popThumpDecays[slot] = 0.032 + 0.01 * r2;
+      popBrights[slot] = 0.35 * popBrightnessScale;
+      setBiquad(99, 0, (1200 + 500 * r2) * popBrightnessScale, 0.8);
     } else if (r < 0.83) {
       // Mid-frequency pop
-      popPitch = 95 + 40 * r2;
-      popNoiseDecay = exp(-1 / ((0.007 + 0.005 * r2) * sampleRate));
-      popThumpDecay = 0.02 + 0.008 * r2;
-      popBright = 0.65;
-      setBiquad(99, 0, 1900 + 700 * r2, 0.9);
+      popPitches[slot] = (95 + 40 * r2) * pipeScale;
+      popNoiseDecays[slot] = exp(-1 / ((0.007 + 0.005 * r2) * sampleRate));
+      popThumpDecays[slot] = 0.02 + 0.008 * r2;
+      popBrights[slot] = 0.65 * popBrightnessScale;
+      setBiquad(99, 0, (1900 + 700 * r2) * popBrightnessScale, 0.9);
     } else {
       // High-frequency crack
-      popPitch = 125 + 40 * r2;
-      popNoiseDecay = exp(-1 / ((0.0035 + 0.0025 * r2) * sampleRate));
-      popThumpDecay = 0.012 + 0.006 * r2;
-      popBright = 0.95;
-      setBiquad(99, 0, 2700 + 800 * r2, 1.0);
+      popPitches[slot] = (125 + 40 * r2) * pipeScale;
+      popNoiseDecays[slot] = exp(-1 / ((0.0035 + 0.0025 * r2) * sampleRate));
+      popThumpDecays[slot] = 0.012 + 0.006 * r2;
+      popBrights[slot] = 0.95 * popBrightnessScale;
+      setBiquad(99, 0, (2700 + 800 * r2) * popBrightnessScale, 1.0);
     }
 
     if (allowCluster && rand() > 0.2) {
@@ -425,7 +487,7 @@ function createVoiceDsp(sampleRate, spec) {
     setTune(msg) {
       if (typeof msg.exhaustOpen === 'number') exhaustOpen = min(1.8, max(0.3, msg.exhaustOpen));
       if (typeof msg.turboGain === 'number') turboGain = min(2.0, max(0.0, msg.turboGain));
-      if (typeof msg.overrunPopGain === 'number') overrunPopGain = min(1.5, max(0.0, msg.overrunPopGain));
+      if (typeof msg.overrunPopGain === 'number') userPopGain = min(1.5, max(0.0, msg.overrunPopGain));
     },
     triggerPop(intensity) {
       const amp = min(1.8, max(0.25, intensity || 0.9));
@@ -439,7 +501,11 @@ function createVoiceDsp(sampleRate, spec) {
     triggerUpshiftBrap(intensity) {
       brapEnv = 1;
       brapClock = 0;
-      brapAmp = min(1.3, max(0.2, intensity || 0.85));
+      brapPhase = 0;
+      brapAmp = min(1.3, max(0.15, intensity || 0.85));
+      if (hasTurbo && boost > 0.2) {
+        bovEnv = max(bovEnv, boost * 0.3 * turboGain);
+      }
     },
     triggerStartupBark(intensity) {
       barkEnv = 1;
@@ -463,6 +529,9 @@ function createVoiceDsp(sampleRate, spec) {
       const isFuelCut = (flags & 2) !== 0;
       const isStarter = (flags & 4) !== 0;
       const isColdStart = (flags & 8) !== 0;
+      const isSparkCut = (flags & 16) !== 0;
+      const isShiftCut = (flags & 32) !== 0;
+      const isAnyCut = isFuelCut || isSparkCut;
       const rough = min(1, max(0, params[3]));
 
       for (let i = 0; i < numSamples; i++) {
@@ -471,8 +540,8 @@ function createVoiceDsp(sampleRate, spec) {
           simTime += CTRL_DT;
 
           const rawThr = min(1, max(0, params[1]));
-          overrunPopGain = min(1.5, max(0, params[7]));
-          if (rawThr < 0.15 && prevThr >= 0.15) {
+          overrunPopGain = min(1.5, max(0, params[7] * userPopGain));
+          if (!isShiftCut && rawThr < 0.15 && prevThr >= 0.15) {
             lastLiftTime = simTime;
             if (prevThr >= 0.35 && rpmRatio > 0.38 && overrunPopGain > 0.01 && simTime - lastPopTime > 0.08) {
               const instantChance = min(0.95, 0.35 * burstRate * overrunPopGain);
@@ -484,14 +553,14 @@ function createVoiceDsp(sampleRate, spec) {
           }
           prevThr = rawThr;
 
-          smoothThr += ((isFuelCut ? 0.04 : rawThr) - smoothThr) * thrAlpha;
+          smoothThr += ((isAnyCut ? 0.04 : rawThr) - smoothThr) * thrAlpha;
           smoothLoad += (min(1, max(0, params[2])) - smoothLoad) * loadAlpha;
-          cutEnv += ((isFuelCut ? 1 : 0) - cutEnv) * 0.14;
+          cutEnv += ((isAnyCut ? 1 : 0) - cutEnv) * 0.14;
 
-          if (isFuelCut && overrunPopGain > 0.01 && rand() > 0.72) {
-            popDelay = 0.008 + 0.006 * (rand() + 1);
-            pendingPopAmp = (0.35 + 0.25 * (rand() + 1)) * overrunPopGain;
+          if (wasSparkCut && !isSparkCut && overrunPopGain > 0.01) {
+            spawnPop(min(1.5, 0.85 * min(1.3, exhaustOpen) * overrunPopGain), false, true);
           }
+          wasSparkCut = isSparkCut;
 
           lopeVel += rand() * 0.04 - lopeWalk * 0.002 - lopeVel * 0.02;
           lopeWalk = min(1.5, max(-1.5, lopeWalk + lopeVel * CTRL_DT * 8));
@@ -690,8 +759,8 @@ function createVoiceDsp(sampleRate, spec) {
           let fireAmp =
             (isStarter
               ? starterFireBlend * 0.65
-              : isFuelCut
-                ? 0.42
+              : isAnyCut
+                ? 0.15
                 : 0.52 + 0.48 * smoothThr + 0.15 * smoothLoad) *
             barkBoost *
             (1 - 0.55 * decelFade) *
@@ -726,16 +795,50 @@ function createVoiceDsp(sampleRate, spec) {
 
         const noiseSample = rand();
 
-        let popSig = 0;
-        if (popEnv > 0.001) {
-          const instPitch = popPitch * (0.45 + 0.55 * exp(-popClock / 0.014));
-          popPhase += instPitch * INV_SR;
-          if (popPhase >= 1) popPhase -= 1;
-          popSig =
-            runBiquad(99, noiseSample) * popEnv * popAmp * popBright +
-            sin(TWO_PI * popPhase) * exp(-popClock / popThumpDecay) * popAmp * (0.65 - 0.2 * popBright);
-          popEnv *= popNoiseDecay;
-          popClock += INV_SR;
+        let popSigL = 0;
+        let popSigR = 0;
+        for (let s = 0; s < 3; s++) {
+          if (popEnvs[s] > 0.001) {
+            const pClock = popClocks[s];
+            const instPitch = popPitches[s] * (0.45 + 0.55 * exp(-pClock / 0.014));
+            popPhases[s] += instPitch * INV_SR;
+            if (popPhases[s] >= 1) popPhases[s] -= 1;
+            const pBright = popBrights[s];
+            const pSig =
+              runBiquad(99, noiseSample) * popEnvs[s] * popAmps[s] * min(1.1, pBright) +
+              sin(TWO_PI * popPhases[s]) *
+                exp(-pClock / popThumpDecays[s]) *
+                popAmps[s] *
+                max(0.25, 0.65 - 0.2 * pBright);
+            const pan = popPans[s];
+            popSigL += pSig * (0.6 + 0.8 * (1 - pan));
+            popSigR += pSig * (0.6 + 0.8 * pan);
+            popEnvs[s] *= popNoiseDecays[s];
+            popClocks[s] += INV_SR;
+          }
+        }
+
+        let brapSig = 0;
+        if (brapEnv > 0.001 && brapClock < brapDurationSec) {
+          const brapLin = 1 - brapClock / brapDurationSec;
+          const pulseHz = min(160, max(48, fireHz * 0.5));
+          brapPhase += pulseHz * INV_SR;
+          if (brapPhase >= 1) brapPhase -= 1;
+          const pulseTrain = max(0, sin(TWO_PI * brapPhase));
+          const baseHz = min(190, max(62, pipeHz * 0.82)) * (0.6 + 0.4 * exp(-brapClock / 0.008));
+          const thump = softClip(sin(TWO_PI * baseHz * brapClock) * (0.7 + 0.9 * pulseTrain));
+          const crack = runBiquad(144, noiseSample) * (0.45 + 0.55 * pulseTrain);
+          const valveScale = min(1.3, 0.45 + 0.75 * exhaustOpen);
+          brapSig =
+            (thump * brapLowWeight + crack * (1 - brapLowWeight * 0.5)) *
+            brapLin *
+            brapEnv *
+            brapAmp *
+            valveScale;
+          brapEnv *= brapDecay;
+          brapClock += INV_SR;
+        } else {
+          brapEnv = 0;
         }
 
         // Combustion pulse envelope
@@ -762,13 +865,13 @@ function createVoiceDsp(sampleRate, spec) {
         let readL = tubeIdx - delayL;
         if (readL < 0) readL += TUBE_SIZE;
         tubeLpL += tubeDamp * (tubeL[readL] - tubeLpL);
-        const waveL = dcL + popSig * 0.22 - tubeFeedback * tubeLpL;
+        const waveL = dcL + popSigL * 0.55 + brapSig * 0.55 - tubeFeedback * tubeLpL;
         tubeL[tubeIdx] = waveL;
 
         let readR = tubeIdx - delayR;
         if (readR < 0) readR += TUBE_SIZE;
         tubeLpR += tubeDamp * (tubeR[readR] - tubeLpR);
-        const waveR = dcR + popSig * 0.22 - tubeFeedback * tubeLpR;
+        const waveR = dcR + popSigR * 0.55 + brapSig * 0.55 - tubeFeedback * tubeLpR;
         tubeR[tubeIdx] = waveR;
 
         tubeIdx = (tubeIdx + 1) & TUBE_MASK;
@@ -859,16 +962,6 @@ function createVoiceDsp(sampleRate, spec) {
           clunkEnv *= clunkDecay;
         }
 
-        let brapSig = 0;
-        if (brapEnv > 0.001) {
-          const brapHz = min(200, max(65, pipeHz * 0.85));
-          brapSig =
-            sin(TWO_PI * brapHz * brapClock) * exp(-brapClock / 0.032) * brapAmp * 0.42 +
-            runBiquad(144, noiseSample) * brapEnv * brapAmp * 0.35;
-          brapEnv *= brapDecay;
-          brapClock += INV_SR;
-        }
-
         let barkSig = 0;
         if (barkEnv > 0.001) {
           const barkHz = min(210, max(58, pipeHz * 0.92));
@@ -891,9 +984,9 @@ function createVoiceDsp(sampleRate, spec) {
 
         // Stereo crossfeed
         const dryL =
-          bankOutL * crossMain + bankOutR * crossSide + fundBody + aux + popSig * (0.6 + 0.8 * (1 - popPan)) + clunkSig + brapSig + starterSig + barkSig;
+          bankOutL * crossMain + bankOutR * crossSide + fundBody + aux + popSigL * 0.45 + clunkSig + brapSig * 0.45 + starterSig + barkSig;
         const dryR =
-          bankOutL * crossSide + bankOutR * crossMain + fundBody + aux + popSig * (0.6 + 0.8 * popPan) + clunkSig + brapSig + starterSig + barkSig;
+          bankOutL * crossSide + bankOutR * crossMain + fundBody + aux + popSigR * 0.45 + clunkSig + brapSig * 0.45 + starterSig + barkSig;
 
         const lOut = runBiquad(126, runBiquad(108, dryL));
         const rOut = runBiquad(135, runBiquad(117, dryR));

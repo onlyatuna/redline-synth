@@ -93,7 +93,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [6500, 329],
       [7000, 295],
     ],
-    overrun: { burstRate: 1.6, tailRate: 1.8, burstGain: 1.15, tailGain: 0.95, tailSec: 2.2 },
+    overrun: { burstRate: 1.45, tailRate: 1.3, burstGain: 1.05, tailGain: 0.85, tailSec: 1.6 },
     audio: {
       pipeHz: 152,
       raspMult: 6.2,
@@ -144,7 +144,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [6500, 335],
       [6700, 315],
     ],
-    overrun: { burstRate: 1.6, tailRate: 1.8, burstGain: 1.15, tailGain: 0.95, tailSec: 2.2 },
+    overrun: { burstRate: 0.8, tailRate: 0.95, burstGain: 0.82, tailGain: 0.65, tailSec: 1.4 },
     audio: {
       pipeHz: 118,
       raspMult: 5.8,
@@ -193,7 +193,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [14000, 108],
       [14500, 99],
     ],
-    overrun: { burstRate: 1.6, tailRate: 1.8, burstGain: 1.15, tailGain: 0.95, tailSec: 2.2 },
+    overrun: { burstRate: 1.25, tailRate: 0.95, burstGain: 1.0, tailGain: 0.78, tailSec: 1.2 },
     audio: {
       pipeHz: 148,
       raspMult: 8.6,
@@ -332,7 +332,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [6000, 554],
       [6600, 485],
     ],
-    overrun: { burstRate: 1.0, tailRate: 0.85, burstGain: 0.95, tailGain: 0.75, tailSec: 1.6 },
+    overrun: { burstRate: 1.35, tailRate: 1.2, burstGain: 1.1, tailGain: 0.88, tailSec: 1.7 },
     audio: {
       pipeHz: 84,
       raspMult: 6.4,
@@ -378,7 +378,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [8200, 492],
       [9000, 445],
     ],
-    overrun: { burstRate: 1.0, tailRate: 0.85, burstGain: 0.95, tailGain: 0.75, tailSec: 1.6 },
+    overrun: { burstRate: 1.1, tailRate: 0.75, burstGain: 0.92, tailGain: 0.68, tailSec: 1.1 },
     audio: {
       pipeHz: 112,
       raspMult: 8.8,
@@ -424,7 +424,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [8700, 452],
       [9000, 436],
     ],
-    overrun: { burstRate: 1.0, tailRate: 0.85, burstGain: 0.95, tailGain: 0.75, tailSec: 1.6 },
+    overrun: { burstRate: 0.85, tailRate: 0.5, burstGain: 0.88, tailGain: 0.6, tailSec: 0.95 },
     audio: {
       pipeHz: 186,
       raspMult: 9.2,
@@ -470,7 +470,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [8500, 662],
       [8900, 630],
     ],
-    overrun: { burstRate: 1.0, tailRate: 0.85, burstGain: 0.95, tailGain: 0.75, tailSec: 1.6 },
+    overrun: { burstRate: 0.95, tailRate: 0.6, burstGain: 0.95, tailGain: 0.65, tailSec: 1.0 },
     audio: {
       pipeHz: 168,
       raspMult: 8.2,
@@ -517,7 +517,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [6700, 1575],
       [6750, 1560],
     ],
-    overrun: { burstRate: 1.0, tailRate: 0.85, burstGain: 0.85, tailGain: 0.75, tailSec: 1.8 },
+    overrun: { burstRate: 0.55, tailRate: 0.45, burstGain: 0.65, tailGain: 0.5, tailSec: 0.9 },
     audio: {
       pipeHz: 68,
       raspMult: 6.0,
@@ -566,7 +566,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [6000, 842],
       [6200, 820],
     ],
-    overrun: { burstRate: 1.0, tailRate: 0.85, burstGain: 0.95, tailGain: 0.75, tailSec: 1.6 },
+    overrun: { burstRate: 1.45, tailRate: 1.35, burstGain: 1.15, tailGain: 0.95, tailSec: 1.8 },
     audio: {
       pipeHz: 82,
       raspMult: 6.5,
@@ -611,7 +611,7 @@ export const ENGINES: Record<string, EngineConfig> = {
       [8500, 575],
       [9000, 554],
     ],
-    overrun: { burstRate: 1.6, tailRate: 1.8, burstGain: 1.15, tailGain: 0.95, tailSec: 2.2 },
+    overrun: { burstRate: 2.0, tailRate: 1.4, burstGain: 1.4, tailGain: 1.15, tailSec: 1.3 },
     audio: {
       pipeHz: 215,
       raspMult: 9.5,

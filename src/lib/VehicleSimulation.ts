@@ -251,7 +251,14 @@ export class VehicleSimulation {
       this.rpm > engine.redline * 0.45
     ) {
       this.ignitionCutTimer = profile.ignitionCutSec;
-      upshiftBrap = 0.6 + this.throttle * 0.5;
+      upshiftBrap =
+        engine.id === 'V10'
+          ? 0.22 + this.throttle * 0.14
+          : engine.id === 'W-Engine'
+            ? 0.5 + this.throttle * 0.3
+            : engine.id === 'V4'
+              ? 0.72 + this.throttle * 0.38
+              : 0.65 + this.throttle * 0.35;
     }
 
     const nextGear = getEngineGears(this.engineId)[nextIdx];
@@ -621,7 +628,8 @@ export class VehicleSimulation {
       }
     } else {
       if (currentRpm >= engine.redline) {
-        const period = activeProfile.limiterCutPeriodSec || 0.055;
+        const inertiaScale = Math.min(1.45, Math.max(0.7, 0.65 + (engine.inertia / 0.06) * 0.35));
+        const period = (activeProfile.limiterCutPeriodSec || 0.055) * inertiaScale;
         this.limiterCycle = (this.limiterCycle + dt) % period;
         this.isFuelCut = this.limiterCycle < period * 0.6;
       } else if (currentRpm < engine.redline - 45) {
@@ -934,6 +942,9 @@ export class VehicleSimulation {
     const tcsAudioThrottle = tcsIntervening
       ? effectiveThrottle * (tcsAudioCut ? 0.52 : 0.82)
       : effectiveThrottle;
+    const isRaceSparkLimiter = this.isFuelCut && engine.layout === 'rotary';
+    const isShiftCutActive =
+      this.ignitionCutTimer > 0 || (this.isShifting && this.shiftDirection === 1);
 
     return {
       telemetry: this.getTelemetry(),
@@ -942,7 +953,9 @@ export class VehicleSimulation {
         throttle: isLaunchHold ? Math.max(0.55, tcsAudioThrottle) : tcsAudioThrottle,
         load: tcsIntervening ? loadRatio * 0.7 : loadRatio,
         roughness: isLaunchHold ? Math.max(roughness, 0.32) : roughness,
-        fuelCut: isIgnitionCut || audioLaunchCut,
+        fuelCut: (this.isFuelCut && !isRaceSparkLimiter) || this.ignitionCutTimer > 0,
+        sparkCut: audioLaunchCut || isRaceSparkLimiter,
+        shiftCut: isShiftCutActive,
         starter: starterStillActive,
         coldStart: coldProgress > 0.05,
         tireSlip: this.tireSlip,

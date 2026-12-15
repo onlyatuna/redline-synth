@@ -261,5 +261,35 @@ describe('VehicleSimulation', () => {
     rotarySim.switchEngine('Rotary-4');
     rotarySim.startEngine();
     expect(rotarySim.getTelemetry().rpm).toBeGreaterThan(v8CrankRpm + 80);
+
+    const lfaSim = new VehicleSimulation();
+    lfaSim.switchEngine('V10');
+    lfaSim.driveMode = 'race';
+    lfaSim.autoTransmission = false;
+    lfaSim.startEngine();
+    stepSeconds(lfaSim, 1.0);
+    lfaSim.shiftTo('1');
+    stepSeconds(lfaSim, 2.2, { ...IDLE_INPUT, keyThrottle: true });
+    const lfaUpshift = lfaSim.shift(1);
+    expect(lfaUpshift?.upshiftBrap).toBeDefined();
+    expect(lfaUpshift!.upshiftBrap!).toBeLessThan(dctUpshift!.upshiftBrap!);
+  });
+
+  it('emits sparkCut during 2-step launch control hold', () => {
+    const sim = new VehicleSimulation();
+    sim.switchEngine('Inline-3');
+    sim.driveMode = 'sport';
+    sim.startEngine();
+    stepSeconds(sim, 1.0);
+    sim.shiftTo('1');
+
+    let sawSparkCut = false;
+    let nowMs = 1000;
+    for (let i = 0; i < 90; i++) {
+      nowMs += 1000 / 60;
+      const res = sim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyThrottle: true, keyBrake: true });
+      if (res.audio.sparkCut) sawSparkCut = true;
+    }
+    expect(sawSparkCut).toBe(true);
   });
 });
