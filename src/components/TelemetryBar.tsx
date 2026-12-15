@@ -90,25 +90,25 @@ export const TelemetryBar = memo(
           </span>
         </div>
 
-        <div className="w-[116px] shrink-0 flex items-center justify-center pl-2 border-l border-[var(--border-subtle)]">
+        <div className="w-[120px] h-4 shrink-0 flex items-center justify-center pl-2 border-l border-[var(--border-subtle)]">
           {isLaunchControl ? (
-            <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--warn)]/15 text-[var(--warn)] border border-[var(--warn)]/50 text-[10px] font-bold tracking-wider animate-pulse whitespace-nowrap">
+            <span className="px-2 py-[2px] leading-none rounded-[var(--radius-control)] bg-[var(--warn)]/15 text-[var(--warn)] border border-[var(--warn)]/50 text-[10px] font-bold tracking-wider animate-pulse whitespace-nowrap">
               LAUNCH CTRL
             </span>
           ) : isTcsActive ? (
-            <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--warn)]/20 text-[var(--warn)] border border-[var(--warn)]/60 text-[10px] font-bold tracking-wider animate-pulse whitespace-nowrap">
+            <span className="px-2 py-[2px] leading-none rounded-[var(--radius-control)] bg-[var(--warn)]/20 text-[var(--warn)] border border-[var(--warn)]/60 text-[10px] font-bold tracking-wider animate-pulse whitespace-nowrap">
               TCS ACTIVE
             </span>
           ) : isWheelspin ? (
-            <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--danger)]/15 text-[var(--danger)] border border-[var(--danger)]/50 text-[10px] font-bold tracking-wider whitespace-nowrap">
+            <span className="px-2 py-[2px] leading-none rounded-[var(--radius-control)] bg-[var(--danger)]/15 text-[var(--danger)] border border-[var(--danger)]/50 text-[10px] font-bold tracking-wider whitespace-nowrap">
               WHEELSPIN
             </span>
           ) : canLaunchHint ? (
-            <span className="px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--warn)]/10 text-[var(--warn)] border border-[var(--warn)]/35 text-[10px] font-bold tracking-wider whitespace-nowrap">
+            <span className="px-2 py-[2px] leading-none rounded-[var(--radius-control)] bg-[var(--warn)]/10 text-[var(--warn)] border border-[var(--warn)]/35 text-[10px] font-bold tracking-wider whitespace-nowrap">
               LC READY (S+W)
             </span>
           ) : (
-            <span className="text-[10px] text-[var(--text-muted)] font-semibold tracking-wider whitespace-nowrap">
+            <span className="text-[10px] leading-none text-[var(--text-muted)] font-semibold tracking-wider whitespace-nowrap">
               STANDBY
             </span>
           )}

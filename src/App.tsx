@@ -660,7 +660,7 @@ export default function App() {
             aria-pressed={tcsEnabled}
             onClick={() => setTcsEnabled((v) => !v)}
             title="Toggle Traction Control (T)"
-            className={`w-[78px] justify-center px-2 py-1 rounded-[var(--radius-control)] text-[10px] font-bold tracking-wider border transition-colors cursor-pointer flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none ${
+            className={`min-w-[88px] whitespace-nowrap justify-center px-2 py-1 rounded-[var(--radius-control)] text-[10px] font-bold tracking-wider border transition-colors cursor-pointer flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none ${
               tcsEnabled
                 ? isTcsActive
                   ? 'bg-[var(--warn)]/20 text-[var(--warn)] border-[var(--warn)]/60 animate-pulse'
@@ -668,7 +668,7 @@ export default function App() {
                 : 'bg-[var(--danger)]/15 text-[var(--danger)] border-[var(--danger)]/60'
             }`}
           >
-            <Shield size={12} />
+            <Shield size={12} className="shrink-0" />
             <span>{tcsEnabled ? 'TCS' : 'TCS OFF'}</span>
           </button>
 

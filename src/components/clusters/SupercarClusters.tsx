@@ -783,13 +783,25 @@ export function TrackTftCluster({
             >
               {(maxRpm * 0.5 / 1000).toFixed(1)}k
             </span>
+            {redlineRatio >= 0.86 && (
+              <span
+                className="absolute -translate-x-1/2 whitespace-nowrap"
+                style={{ left: '75%' }}
+              >
+                {(maxRpm * 0.75 / 1000).toFixed(1)}k
+              </span>
+            )}
             <span
-              className="absolute -translate-x-1/2 font-semibold"
+              className="absolute -translate-x-1/2 font-semibold whitespace-nowrap"
               style={{ left: `${(redlineRatio * 100).toFixed(1)}%`, color: palette.redline }}
             >
-              {(redline / 1000).toFixed(1)}k RL
+              {(redline / 1000).toFixed(1)}k
             </span>
-            <span className="absolute right-0">{(maxRpm / 1000).toFixed(1)}k</span>
+            {redlineRatio < 0.86 && (
+              <span className="absolute right-0 whitespace-nowrap">
+                {(maxRpm / 1000).toFixed(1)}k
+              </span>
+            )}
           </div>
         </div>
 
@@ -842,7 +854,7 @@ export function TrackTftCluster({
             className="rounded-[var(--radius-control)] border p-2 flex flex-col justify-between"
             style={{ borderColor: palette.dialRing, backgroundColor: 'var(--bg-panel)' }}
           >
-            <div className="flex justify-between items-baseline">
+            <div className="flex justify-between items-baseline gap-2">
               <span className="text-[9px] uppercase tracking-widest text-[var(--text-muted)]">
                 G-Load
               </span>
@@ -1008,11 +1020,11 @@ export function GrYarisTftCluster({
             className="rounded-[var(--radius-control)] border p-2 flex flex-col justify-between"
             style={{ borderColor: palette.dialRing, backgroundColor: 'var(--bg-panel)' }}
           >
-            <div className="flex justify-between items-baseline">
+            <div className="flex justify-between items-baseline gap-2">
               <span className="text-[8px] text-[var(--text-muted)]">SPLIT</span>
               <span className="text-[10px] font-bold text-[#ef4444]">{grSplit}</span>
             </div>
-            <div className="flex justify-between items-baseline">
+            <div className="flex justify-between items-baseline gap-2">
               <span className="text-[8px] text-[var(--text-muted)]">G-LOAD</span>
               <span className="text-[11px] font-bold tabular-nums text-[var(--text-primary)]">
                 {gForce >= 0 ? '+' : ''}
