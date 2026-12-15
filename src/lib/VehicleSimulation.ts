@@ -130,6 +130,7 @@ export class VehicleSimulation {
   private limiterCycle = 0;
   private launchCycle = 0;
   private tcsCutCycle = 0;
+  private absCycle = 0;
   private exhaustTempC = 28;
   private tireSlip = 0;
   private prevSpeed = 0;
@@ -175,6 +176,7 @@ export class VehicleSimulation {
     this.isStarted = false;
     this.isTcsActive = false;
     this.tcsCutCycle = 0;
+    this.absCycle = 0;
   }
 
   switchEngine(newEngineId: string): SimTelemetry {
@@ -194,6 +196,7 @@ export class VehicleSimulation {
     this.isLaunchControl = false;
     this.isTcsActive = false;
     this.tcsCutCycle = 0;
+    this.absCycle = 0;
     this.isFuelCut = false;
     this.exhaustTempC = this.isStarted ? 310 : 28;
     this.engineTempC = this.isStarted ? 88 : 28;
@@ -706,8 +709,26 @@ export class VehicleSimulation {
 
     const rollingDrag = this.virtualSpeed > 0.05 ? VEHICLE_MASS * 0.14 : 0;
     const aeroDrag = engine.aeroDragCoeff * this.virtualSpeed * this.virtualSpeed;
-    const brakeForce = this.virtualSpeed > 0.01 ? currentBrake * VEHICLE_MASS * 9.8 : 0;
+    const maxBrakeG = Math.max(0.95, engine.maxTractionG * 1.05);
+    const brakeDemandG = currentBrake * 1.25;
+    const effectiveBrakeG = Math.min(brakeDemandG, maxBrakeG);
+    const brakeForce = this.virtualSpeed > 0.01 ? effectiveBrakeG * VEHICLE_MASS * 9.81 : 0;
     const roadLoadForceN = rollingDrag + aeroDrag + brakeForce;
+
+    let brakeSlipTarget = 0;
+    if (this.virtualSpeed > 2.5 && brakeDemandG > maxBrakeG) {
+      const speedFactor = Math.min(1, this.virtualSpeed / 12);
+      if (this.tcsEnabled) {
+        this.absCycle = (this.absCycle + dt) % 0.085;
+        brakeSlipTarget = (this.absCycle < 0.035 ? 0.22 : 0) * speedFactor;
+      } else {
+        this.absCycle = 0;
+        brakeSlipTarget =
+          Math.min(1, ((brakeDemandG - maxBrakeG) / maxBrakeG) * 2.2) * speedFactor;
+      }
+    } else {
+      this.absCycle = 0;
+    }
 
     if (this.isShifting && this.shiftTimer <= 0) {
       this.isShifting = false;
@@ -725,6 +746,7 @@ export class VehicleSimulation {
 
     let isSpinning = false;
     let spinSlipTarget = 0;
+    let launchSlipTarget = 0;
     let tcsAudioCut = false;
     let tcsIntervening = false;
     if (clutchEngagement > 0.8 && gearIdx > 0 && engineTorque > 0) {
@@ -733,19 +755,18 @@ export class VehicleSimulation {
       if (rawWheelForce > maxTractionForce * 1.02) {
         if (this.tcsEnabled) {
           tcsIntervening = true;
-          this.tcsCutCycle = (this.tcsCutCycle + dt) % 0.075;
-          tcsAudioCut = this.tcsCutCycle < 0.022;
         } else {
           isSpinning = true;
-          spinSlipTarget = Math.min(1, (rawWheelForce - maxTractionForce) / maxTractionForce);
+          spinSlipTarget = Math.min(
+            1,
+            Math.max(
+              (rawWheelForce - maxTractionForce) / maxTractionForce,
+              Math.max(0, deltaRpm) / 2600
+            )
+          );
         }
       }
     }
-    this.isTcsActive = tcsIntervening;
-    if (!tcsIntervening) {
-      this.tcsCutCycle = 0;
-    }
-    this.tireSlip += (spinSlipTarget - this.tireSlip) * Math.min(1, dt * 10);
 
     const isLocked =
       !isSpinning && Math.abs(deltaRpm) < lockThreshold && clutchEngagement > 0.8 && gearIdx > 0;
@@ -784,11 +805,13 @@ export class VehicleSimulation {
     } else if (isSpinning) {
       this.wasLocked = false;
       const maxTractionForce = VEHICLE_MASS * 9.81 * engine.maxTractionG;
-      const netForce = maxTractionForce - roadLoadForceN;
+      const kineticGripFactor = 1 - 0.22 * this.tireSlip;
+      const effectiveTractionForce = maxTractionForce * kineticGripFactor;
+      const netForce = effectiveTractionForce - roadLoadForceN;
       this.virtualSpeed = Math.max(0, this.virtualSpeed + (netForce / VEHICLE_MASS) * dt);
 
       const tractionTorqueAtCrank =
-        (maxTractionForce * wheelRadius) / (totalRatio * engine.drivetrainEfficiency);
+        (effectiveTractionForce * wheelRadius) / (totalRatio * engine.drivetrainEfficiency);
       torqueTransferred = tractionTorqueAtCrank * 0.92;
       this.torqueTransferred = torqueTransferred;
 
@@ -827,10 +850,18 @@ export class VehicleSimulation {
           const roadLoadTorque = (roadLoadForceN * wheelRadius) / totalRatio;
           const maxTractionTorque =
             (VEHICLE_MASS * 9.81 * engine.maxTractionG * wheelRadius) / totalRatio;
-          const effectiveDriveTorque = Math.min(
-            subTorque > 0 ? subTorque * engine.drivetrainEfficiency : subTorque,
-            maxTractionTorque
-          );
+          const rawDriveTorque = subTorque > 0 ? subTorque * engine.drivetrainEfficiency : subTorque;
+          if (clutchEngagement > 0.25 && rawDriveTorque > maxTractionTorque * 1.02) {
+            if (this.tcsEnabled) {
+              tcsIntervening = true;
+            } else {
+              launchSlipTarget = Math.max(
+                launchSlipTarget,
+                Math.min(1, (rawDriveTorque - maxTractionTorque) / maxTractionTorque)
+              );
+            }
+          }
+          const effectiveDriveTorque = Math.min(rawDriveTorque, maxTractionTorque);
           const drivetrainAcc = (effectiveDriveTorque - roadLoadTorque) / drivetrainInertia;
           nextSpeed = Math.max(0, subSpeed + drivetrainAcc * (wheelRadius / totalRatio) * subDt);
         } else {
@@ -861,6 +892,16 @@ export class VehicleSimulation {
       this.virtualSpeed = subSpeed;
       this.torqueTransferred = torqueTransferred;
     }
+
+    this.isTcsActive = tcsIntervening;
+    if (tcsIntervening) {
+      this.tcsCutCycle = (this.tcsCutCycle + dt) % 0.075;
+      tcsAudioCut = this.tcsCutCycle < 0.022;
+    } else {
+      this.tcsCutCycle = 0;
+    }
+    const combinedSlipTarget = Math.max(spinSlipTarget, launchSlipTarget, brakeSlipTarget);
+    this.tireSlip += (combinedSlipTarget - this.tireSlip) * Math.min(1, dt * 10);
 
     // Stall detection and off-state decay
     if (this.isStarted && !starterStillActive) {

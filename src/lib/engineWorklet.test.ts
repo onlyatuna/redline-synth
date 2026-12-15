@@ -288,4 +288,13 @@ describe('EngineSynthProcessor DSP runtime', () => {
     });
     expect(shiftLift.lastAlive).toBe(true);
   });
+
+  it('renders stereo decorrelated dual-mode tire slip sound', () => {
+    const Processor = loadWorkletProcessorClass(48000);
+    const proc = new Processor({ processorOptions: buildVoiceSpec(ENGINES['V8-Supercharged']) });
+    const res = renderBlocks(proc, 16, { rpm: 0, throttle: 0, tireSlip: 0.65 });
+    expect(res.energyL).toBeGreaterThan(0.01);
+    expect(res.energyR).toBeGreaterThan(0.01);
+    expect(Math.abs(res.energyL - res.energyR)).toBeGreaterThan(0.0001);
+  });
 });

@@ -254,7 +254,9 @@ function createVoiceDsp(sampleRate, spec) {
   // 15: Out R LPF (135)
   // 16: Brap noise LP (144)
   // 17: Bark noise LP (153)
-  const bq = new Float64Array(162);
+  // 18: Tire scrub L BP (162)
+  // 19: Tire scrub R BP (171)
+  const bq = new Float64Array(180);
   function setBiquad(offset, type, freq, q) {
     const clampedFreq = min(max(freq, 20), sampleRate * 0.44);
     const w0 = (TWO_PI * clampedFreq) / sampleRate;
@@ -308,6 +310,8 @@ function createVoiceDsp(sampleRate, spec) {
   setBiquad(135, 0, outLpfHz, 0.65);
   setBiquad(144, 0, brapToneHz, 0.85);
   setBiquad(153, 0, min(3200, max(1100, pipeHz * 16)), 0.8);
+  setBiquad(162, 1, 750, 1.6);
+  setBiquad(171, 1, 790, 1.6);
   for (let bank = 0; bank < 2; bank++) {
     const bankMult = bank ? 1.07 : 1.0;
     setBiquad(bank * 36, 1, pipeHz * bankMult, 1.1);
@@ -357,7 +361,13 @@ function createVoiceDsp(sampleRate, spec) {
   let tubeIdx = 0, tubeLpL = 0, tubeLpR = 0;
 
   let boost = 0, turboPhase = 0, bovEnv = 0, bovClock = 0;
-  let scPhase = 0, tirePhase = 0, tireLp = 0;
+  let scPhase = 0;
+  let smoothTireSlip = 0;
+  let tirePhase1L = 0, tirePhase2L = 0, tirePhase1R = 0, tirePhase2R = 0;
+  let tireMod = 0, tireAmpMod = 0, lastTireScrubHz = -1;
+  const tireSlipAlpha = 1 - exp(-1 / (0.015 * sampleRate));
+  const tireModAlpha = 1 - exp((-TWO_PI * 32) / sampleRate);
+  const tireAmpAlpha = 1 - exp((-TWO_PI * 18) / sampleRate);
   let prevThr = 0, lastLiftTime = -9, simTime = 0;
   let popEnv = 0, popClock = 0, popAmp = 0, lastPopTime = -9, popDelay = 0, pendingPopAmp = 0;
   let popPitch = 95, popPhase = 0, popNoiseDecay = 0.996, popThumpDecay = 0.025, popBright = 0.65, popPan = 0.5, popClusterLeft = 0;
@@ -614,6 +624,14 @@ function createVoiceDsp(sampleRate, spec) {
           if (hasTurbo) {
             setBiquad(81, 1, 1800 + 2200 * boost, 1.8);
             setBiquad(90, 1, 1650, 0.9);
+          }
+          if (smoothTireSlip > 0.002) {
+            const scrubHz = 550 + 800 * smoothTireSlip;
+            if (Math.abs(scrubHz - lastTireScrubHz) > 15) {
+              lastTireScrubHz = scrubHz;
+              setBiquad(162, 1, scrubHz, 1.6);
+              setBiquad(171, 1, scrubHz * 1.05, 1.6);
+            }
           }
 
           tubeFeedback = 0.58 + 0.14 * smoothThr;
@@ -945,12 +963,48 @@ function createVoiceDsp(sampleRate, spec) {
             turboGain;
         }
 
-        const tireSlip = min(1, max(0, params[5]));
-        if (tireSlip > 0.05) {
-          tirePhase += (980 + 260 * tireSlip) * INV_SR;
-          if (tirePhase >= 1) tirePhase -= 1;
-          tireLp += 0.15 * (rand() - tireLp);
-          aux += (sin(TWO_PI * tirePhase) * 0.65 + tireLp * 0.35) * tireSlip * 0.22;
+        smoothTireSlip += (min(1, max(0, params[5])) - smoothTireSlip) * tireSlipAlpha;
+        let tireSigL = 0;
+        let tireSigR = 0;
+        if (smoothTireSlip > 0.002) {
+          tireMod += tireModAlpha * (rand() - tireMod);
+          tireAmpMod += tireAmpAlpha * (rand() - tireAmpMod);
+
+          const scrubEnv = min(1, smoothTireSlip * 2.2) * (0.75 + 0.35 * tireAmpMod);
+          const scrubL = runBiquad(162, rand()) * scrubEnv * 0.42;
+          const scrubR = runBiquad(171, rand()) * scrubEnv * 0.42;
+
+          let squealL = 0;
+          let squealR = 0;
+          if (smoothTireSlip > 0.08) {
+            const squealNorm = (smoothTireSlip - 0.08) / 0.92;
+            const squealEnv = squealNorm * squealNorm * (0.8 + 0.28 * tireAmpMod);
+            const f1L = (860 + 420 * smoothTireSlip) * (1 + 0.045 * tireMod);
+            const f2L = f1L * 2.38 * (1 + 0.03 * tireAmpMod);
+            const f1R = f1L * 1.024;
+            const f2R = f2L * 0.978;
+
+            tirePhase1L += f1L * INV_SR;
+            if (tirePhase1L >= 1) tirePhase1L -= 1;
+            tirePhase2L += f2L * INV_SR;
+            if (tirePhase2L >= 1) tirePhase2L -= 1;
+            tirePhase1R += f1R * INV_SR;
+            if (tirePhase1R >= 1) tirePhase1R -= 1;
+            tirePhase2R += f2R * INV_SR;
+            if (tirePhase2R >= 1) tirePhase2R -= 1;
+
+            const drive = 1.4 + 0.9 * smoothTireSlip;
+            squealL =
+              softClip((sin(TWO_PI * tirePhase1L) * 0.62 + sin(TWO_PI * tirePhase2L) * 0.38) * drive) *
+              squealEnv *
+              0.28;
+            squealR =
+              softClip((sin(TWO_PI * tirePhase1R) * 0.62 + sin(TWO_PI * tirePhase2R) * 0.38) * drive) *
+              squealEnv *
+              0.28;
+          }
+          tireSigL = scrubL + squealL;
+          tireSigR = scrubR + squealR;
         }
 
         let clunkSig = 0;
@@ -984,9 +1038,9 @@ function createVoiceDsp(sampleRate, spec) {
 
         // Stereo crossfeed
         const dryL =
-          bankOutL * crossMain + bankOutR * crossSide + fundBody + aux + popSigL * 0.45 + clunkSig + brapSig * 0.45 + starterSig + barkSig;
+          bankOutL * crossMain + bankOutR * crossSide + fundBody + aux + tireSigL + popSigL * 0.45 + clunkSig + brapSig * 0.45 + starterSig + barkSig;
         const dryR =
-          bankOutL * crossSide + bankOutR * crossMain + fundBody + aux + popSigR * 0.45 + clunkSig + brapSig * 0.45 + starterSig + barkSig;
+          bankOutL * crossSide + bankOutR * crossMain + fundBody + aux + tireSigR + popSigR * 0.45 + clunkSig + brapSig * 0.45 + starterSig + barkSig;
 
         const lOut = runBiquad(126, runBiquad(108, dryL));
         const rOut = runBiquad(135, runBiquad(117, dryR));

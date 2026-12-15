@@ -292,4 +292,34 @@ describe('VehicleSimulation', () => {
     }
     expect(sawSparkCut).toBe(true);
   });
+
+  it('produces RWD 1st-gear wheelspin for V8-Supercharged and brake lockup with TCS off', () => {
+    const sim = new VehicleSimulation();
+    sim.switchEngine('V8-Supercharged');
+    sim.autoTransmission = false;
+    sim.tcsEnabled = false;
+    sim.startEngine();
+    stepSeconds(sim, 1.15);
+    sim.shiftTo('1');
+
+    const wot = stepSeconds(sim, 2.2, { ...IDLE_INPUT, keyThrottle: true });
+    expect(wot.lastResult.telemetry.speedKmh).toBeGreaterThan(40);
+
+    let maxAccelSlip = 0;
+    let nowMs = 5000;
+    for (let i = 0; i < 60; i++) {
+      nowMs += 1000 / 60;
+      const step = sim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyThrottle: true });
+      maxAccelSlip = Math.max(maxAccelSlip, step.audio.tireSlip ?? 0);
+    }
+    expect(maxAccelSlip).toBeGreaterThan(0.08);
+
+    let maxBrakeSlip = 0;
+    for (let i = 0; i < 60; i++) {
+      nowMs += 1000 / 60;
+      const step = sim.step(1 / 60, nowMs, { ...IDLE_INPUT, keyBrake: true });
+      maxBrakeSlip = Math.max(maxBrakeSlip, step.audio.tireSlip ?? 0);
+    }
+    expect(maxBrakeSlip).toBeGreaterThan(0.1);
+  });
 });
